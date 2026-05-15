@@ -1,6 +1,6 @@
 # Plugin resources
 
-[Русский](Resources_ru)
+[Русский](RU-Resources)
 
 Description of all files in [`src/main/resources/`](https://github.com/velitask/plugin-official/tree/main/src/main/resources): what is there, why it is needed, and how to add something new. These resources are packaged into the plugin jar and are available at runtime through `ClassLoader.getResourceAsStream(...)` (flat paths from the jar root).
 
@@ -28,10 +28,10 @@ src/main/resources/
 
 ## sql/setup/ — plugin DB
 
-The plugin owns its own SQLite DB (see `getDbVersion() = 1` in [VelitaskPlagin](Code/VelitaskPlagin)). When the plugin is first installed into a project, the SDK executes [`create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql); on later version bumps, it executes `upgrade-N.sql` (from the current version to the new one).
+The plugin owns its own SQLite DB (see `getDbVersion() = 1` in [VelitaskPlagin](VelitaskPlagin)). When the plugin is first installed into a project, the SDK executes [`create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql); on later version bumps, it executes `upgrade-N.sql` (from the current version to the new one).
 
 **Current schema (v1):**
-- **`slope_groups`** — aggregates of slope segments (ascent/descent/flat), calculated in [`onSourceImported`](Code/VelitaskPlagin) through [SlopeDetector](Code/SlopeDetector). [SlopeText](Code/SlopeTextIndicator), [SlopeChart](Code/SlopeChartIndicator), and [SlopeSpeed](Code/SlopeSpeedIndicator) depend on them.
+- **`slope_groups`** — aggregates of slope segments (ascent/descent/flat), calculated in [`onSourceImported`](VelitaskPlagin) through [SlopeDetector](SlopeDetector). [SlopeText](SlopeTextIndicator), [SlopeChart](SlopeChartIndicator), and [SlopeSpeed](SlopeSpeedIndicator) depend on them.
 - **`slope_atom_groups`** — mapping `atom_id → group_id` (atoms from core `sensors_slope_data` ↔ groups from `slope_groups`).
 
 SQL uses placeholders `${table:slope_groups}` — at runtime, the plugin-prefixed table name is substituted to avoid collisions with other plugins.
@@ -46,11 +46,11 @@ Two files, in standard Java `.properties` format:
 
 Keys are built by the schema `Plugin.Indicator.<name>.<property>` — for example `Plugin.Indicator.compass.title`, `Plugin.Indicator.distanceText.tags`. This matches the `KEY` constant inside each indicator.
 
-The plugin loads both locales (see [`defineAdditionLocales()`](Code/VelitaskPlagin) — it returns `["ru"]` in addition to the UI locale). This guarantees that Russian strings are available even when the UI is launched with the English locale.
+The plugin loads both locales (see [`defineAdditionLocales()`](VelitaskPlagin) — it returns `["ru"]` in addition to the UI locale). This guarantees that Russian strings are available even when the UI is launched with the English locale.
 
-**Encoding — direct UTF-8.** Cyrillic is written as regular text, without `\uXXXX` escapes (see [DOCS_GUIDE.md](../DOCS_GUIDE.md) and the project's general rule).
+**Encoding — direct UTF-8.** Cyrillic is written as regular text, without `\uXXXX` escapes (see [DOCS_GUIDE.md](https://github.com/velitask/plugin-official/blob/main/DOCS_GUIDE.md) and the project's general rule).
 
-**Consistency check:** during build, the Gradle task `checkLocalization` (see [build.gradle](https://github.com/velitask/plugin-official/blob/main/build.gradle)) compares keys used in code through `localized(...)` with both files. Any missing key is a release blocker (see [RELEASING.md](https://github.com/velitask/plugin-official/blob/main/RELEASING.md), Step 1).
+**Consistency check:** during build, the Gradle task `checkLocalization` (see [build.gradle](https://github.com/velitask/plugin-official/blob/main/build.gradle)) compares keys used in code through `localized(...)` with both files. Any missing key is a release blocker (see [RELEASING.md](https://github.com/velitask/plugin-official/blob/main/RELEASING), Step 1).
 
 ## svg/ — indicator graphics
 
@@ -58,8 +58,8 @@ Indicator raster graphics are made through SVG for scalability. SVG is loaded th
 
 **Files:**
 
-- **`svg/compass.svg`** — compass. Used by [CompassIndicator](Code/CompassIndicator) with binds `.body / .ring / .tick / .needle-n / .needle-s` to user colors.
-- **`svg/speedometer/`** — five SVG files for the speedometer, used by [SpeedometerIndicator](Code/SpeedometerIndicator):
+- **`svg/compass.svg`** — compass. Used by [CompassIndicator](CompassIndicator) with binds `.body / .ring / .tick / .needle-n / .needle-s` to user colors.
+- **`svg/speedometer/`** — five SVG files for the speedometer, used by [SpeedometerIndicator](SpeedometerIndicator):
     - `background.svg` — round background (bind `.ring`).
     - `delimiter.svg` — scale ticks (bind `.tick`).
     - `numeric_40.svg`, `numeric_80.svg`, `numeric_160.svg`, `numeric_320.svg` — four variants of scale numbers (bind `.number`); the indicator selects one of the four by `mSpeedScale`.
@@ -106,6 +106,11 @@ File names = `SourceType.name().toLowerCase()` from the SDK (`video`, `gpx`, `im
 ## Useful links
 
 - [Java ClassLoader.getResourceAsStream](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html#getResourceAsStream(java.lang.String)) — the main way to access these resources at runtime.
-- Reference implementation for resource handling — [SpeedometerIndicator](Code/SpeedometerIndicator) (SVG + binds).
+- Reference implementation for resource handling — [SpeedometerIndicator](SpeedometerIndicator) (SVG + binds).
 
 [javadoc-SvgProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/SvgProperty.html
+
+
+
+
+
