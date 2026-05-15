@@ -23,7 +23,13 @@ Useful for sports videos, rides, bike tracks, and any Mixel where speed matters.
 | Needle stroke | Changes the needle outline color. |
 | Tail color | Changes the color of the arc behind the needle. |
 | Background | Changes the color and transparency of the round background. |
+## Text Template Variables
 
+The text template controls the number in the center of the speedometer. You can use the variable below in curly braces.
 
+| Variable | Default format | What it shows |
+|---|---|---|
+| `{curr}` | `%.0f` | Current speed calculated from the distance sensor and shown on the gauge. |
 
+The `float` skin changes `{curr}` to `%.1f`, so speed is shown with one decimal place.
 

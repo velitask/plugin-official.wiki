@@ -19,7 +19,7 @@ This page describes the JSON template for the `distanceText` indicator for manua
       "valueText": {"name":"Dialog","style":{"value":0},"size":{"value":48},"color":{"r":255,"g":255,"b":255,"a":255}},
       "unitFont": {"name":"Dialog","style":{"value":0},"size":{"value":28}},
       "measurement": {"system":{"value":0},"unit":{"value":0},"format":{"value":0}},
-      "textTemplate": {"template":"{currNum} {currUnit} of {fullNum} {fullUnit}","vars":{"currNum":"%.1f","currUnit":"%s","fullNum":"%.1f","fullUnit":"%s"}}
+      "textTemplate": {"template":"{currNum} {currUnit} of {fullNum} {fullUnit}","vars":{"currNum":"%.2f","currUnit":"%s","fullNum":"%.0f","fullUnit":"%s"}}
     }
   }
 }
@@ -100,11 +100,11 @@ Selects measurement system, unit, and unit label format.
 
 ### textTemplate
 
-Defines the text string with distance variables.
+Defines the distance text. The template can show current distance, total distance, and their measurement units.
 
 ```json
 {
-  "textTemplate": {"template":"{currNum} {currUnit} of {fullNum} {fullUnit}","vars":{"currNum":"%.1f","currUnit":"%s","fullNum":"%.1f","fullUnit":"%s"}}
+  "textTemplate": {"template":"{currNum} {currUnit} of {fullNum} {fullUnit}","vars":{"currNum":"%.2f","currUnit":"%s","fullNum":"%.0f","fullUnit":"%s"}}
 }
 ```
 
@@ -113,12 +113,12 @@ Defines the text string with distance variables.
 | template | string with variables in curly braces | Final text. |
 | vars | object with variable formats | Formats variable values. |
 
+#### Template Variables
 
-
-
-
-
-
-
-
+| Variable | Default format | What it shows |
+|---|---|---|
+| `{currNum}` | `%.2f` | Current distance from the start of the track to the current moment. |
+| `{currUnit}` | `%s` | Measurement unit for `{currNum}`. |
+| `{fullNum}` | `%.0f` | Total track distance from the last distance sensor atom. |
+| `{fullUnit}` | `%s` | Measurement unit for `{fullNum}`. |
 

@@ -19,7 +19,7 @@
       "valueText": {"name":"Dialog","style":{"value":0},"size":{"value":48},"color":{"r":255,"g":255,"b":255,"a":255}},
       "unitFont": {"name":"Dialog","style":{"value":0},"size":{"value":28}},
       "measurement": {"system":{"value":0},"unit":{"value":0},"format":{"value":0}},
-      "textTemplate": {"template":"{currNum} {currUnit} из {fullNum} {fullUnit}","vars":{"currNum":"%.1f","currUnit":"%s","fullNum":"%.1f","fullUnit":"%s"}}
+      "textTemplate": {"template":"{currNum} {currUnit} из {fullNum} {fullUnit}","vars":{"currNum":"%.2f","currUnit":"%s","fullNum":"%.0f","fullUnit":"%s"}}
     }
   }
 }
@@ -100,11 +100,11 @@
 
 ### textTemplate
 
-Задаёт строку с переменными дистанции.
+Задаёт строку дистанции. В шаблоне доступны текущая дистанция, полная дистанция и их единицы измерения.
 
 ```json
 {
-  "textTemplate": {"template":"{currNum} {currUnit} из {fullNum} {fullUnit}","vars":{"currNum":"%.1f","currUnit":"%s","fullNum":"%.1f","fullUnit":"%s"}}
+  "textTemplate": {"template":"{currNum} {currUnit} из {fullNum} {fullUnit}","vars":{"currNum":"%.2f","currUnit":"%s","fullNum":"%.0f","fullUnit":"%s"}}
 }
 ```
 
@@ -113,11 +113,12 @@
 | template | строка с переменными в фигурных скобках | Итоговый текст. |
 | vars | объект форматов переменных | Форматирует значения переменных. |
 
+#### Переменные шаблона
 
-
-
-
-
-
-
+| Переменная | Формат по умолчанию | Что показывает |
+|---|---|---|
+| `{currNum}` | `%.2f` | Текущая дистанция от начала трека до текущего момента. |
+| `{currUnit}` | `%s` | Единица измерения для `{currNum}`. |
+| `{fullNum}` | `%.0f` | Полная дистанция трека по последнему атому датчика. |
+| `{fullUnit}` | `%s` | Единица измерения для `{fullNum}`. |
 

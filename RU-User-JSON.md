@@ -16,7 +16,3 @@
 | [Эллипс](RU-User-JSON-EllipseIndicator) | Полный шаблон, `maket`, заливку, цвет и толщину рамки. |
 | [Линия](RU-User-JSON-LineIndicator) | Полный шаблон, `maket`, направление и параметры линии. |
 
-
-
-
-

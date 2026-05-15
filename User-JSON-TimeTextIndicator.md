@@ -99,7 +99,7 @@ Defines elapsed and remaining time format.
 
 ### textTemplate
 
-Defines the final string with time variables.
+Defines the final time string. Variables show current time, time zone, elapsed project time, and remaining project time.
 
 ```json
 {
@@ -112,12 +112,12 @@ Defines the final string with time variables.
 | template | string with variables in curly braces | Final text. |
 | vars | object with variable formats | Formats variable values. |
 
+#### Template Variables
 
-
-
-
-
-
-
-
+| Variable | Default format | What it shows |
+|---|---|---|
+| `{curr}` | `%s` | Current player time formatted with `timeFormat` and the selected time zone. |
+| `{tzid}` | `%s` | Full display name of the time zone. |
+| `{passed}` | `%s` | Time passed from the project period start to the current moment, formatted with `durationFormat`. |
+| `{left}` | `%s` | Time left from the current moment to the project period end, formatted with `durationFormat`. |
 

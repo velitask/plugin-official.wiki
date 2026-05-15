@@ -18,7 +18,7 @@
       "font": {"name":"Dialog","style":{"value":0},"size":{"value":48},"color":{"r":255,"g":255,"b":255,"a":255}},
       "textAlign": {"value":0},
       "measurement": {"system":{"value":0},"unit":{"value":0},"format":{"value":0}},
-      "textTemplate": {"template":"{type} {pc}% ({curr}{currUnit} / {length}{lengthUnit})","vars":{"type":"%s","typec":"%s","pc":"%.1f","curr":"%.1f","currUnit":"%s","length":"%.1f","lengthUnit":"%s","height":"%.1f","heightUnit":"%s","ele":"%.1f","eleUnit":"%s","eleCurr":"%.1f","up":"%.1f","down":"%.1f"}}
+      "textTemplate": {"template":"{type} {pc}% ({curr}{currUnit} / {length}{lengthUnit})","vars":{"type":"%s","typec":"%s","pc":"%.1f","curr":"%.3f","currUnit":"%s","length":"%.2f","lengthUnit":"%s","height":"%.0f","heightUnit":"%s","ele":"%.0f","eleUnit":"%s","eleCurr":"%.1f","up":"%.0f","down":"%.0f"}}
     }
   }
 }
@@ -85,11 +85,11 @@
 
 ### textTemplate
 
-Задаёт текст и переменные уклона.
+Задаёт текст текущего участка уклона. Переменные берутся из текущего атома уклона и группы `slope_groups`, в которую попадает текущая дистанция.
 
 ```json
 {
-  "textTemplate": {"template":"{type} {pc}% ({curr}{currUnit} / {length}{lengthUnit})","vars":{"type":"%s","typec":"%s","pc":"%.1f","curr":"%.1f","currUnit":"%s","length":"%.1f","lengthUnit":"%s","height":"%.1f","heightUnit":"%s","ele":"%.1f","eleUnit":"%s","eleCurr":"%.1f","up":"%.1f","down":"%.1f"}}
+  "textTemplate": {"template":"{type} {pc}% ({curr}{currUnit} / {length}{lengthUnit})","vars":{"type":"%s","typec":"%s","pc":"%.1f","curr":"%.3f","currUnit":"%s","length":"%.2f","lengthUnit":"%s","height":"%.0f","heightUnit":"%s","ele":"%.0f","eleUnit":"%s","eleCurr":"%.1f","up":"%.0f","down":"%.0f"}}
 }
 ```
 
@@ -98,11 +98,22 @@
 | template | строка с переменными в фигурных скобках | Итоговый текст. |
 | vars | объект форматов переменных | Форматирует значения переменных. |
 
+#### Переменные шаблона
 
-
-
-
-
-
-
+| Переменная | Формат по умолчанию | Что показывает |
+|---|---|---|
+| `{type}` | `%s` | Тип текущего участка: подъём, спуск или равнина. |
+| `{typec}` | `%s` | Короткий символ типа участка: `↑`, `↓` или пустая строка для равнины. |
+| `{pc}` | `%.1f` | Процент уклона текущего участка. |
+| `{curr}` | `%.3f` | Пройденная дистанция внутри текущего участка: от начала группы до текущей точки. |
+| `{currUnit}` | `%s` | Единица измерения для `{curr}`. |
+| `{length}` | `%.2f` | Полная длина текущего участка уклона. |
+| `{lengthUnit}` | `%s` | Единица измерения для `{length}`. |
+| `{height}` | `%.0f` | Перепад высоты на всём текущем участке. |
+| `{heightUnit}` | `%s` | Единица измерения для `{height}`. |
+| `{ele}` | `%.0f` | Текущая абсолютная высота в точке трека. |
+| `{eleUnit}` | `%s` | Единица измерения высоты. |
+| `{eleCurr}` | `%.1f` | Модуль изменения высоты от начала текущего участка до текущей точки. |
+| `{up}` | `%.0f` | Накопленный набор высоты по данным текущего атома уклона. |
+| `{down}` | `%.0f` | Накопленный сброс высоты по данным текущего атома уклона, без минуса. |
 

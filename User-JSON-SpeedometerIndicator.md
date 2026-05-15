@@ -75,7 +75,7 @@ Changes the size, style, and color of the speed number.
 
 ### textTemplate
 
-Controls the number format in the center of the gauge.
+Defines the text in the center of the speedometer. The main variable is current speed `{curr}`.
 
 ```json
 {
@@ -87,6 +87,14 @@ Controls the number format in the center of the gauge.
 |---|---|---|
 | template | string with variables in curly braces | Final text. |
 | vars | object with variable formats | Formats variable values. |
+
+#### Template Variables
+
+| Variable | Default format | What it shows |
+|---|---|---|
+| `{curr}` | `%.0f` | Current speed calculated from the distance sensor and shown on the gauge. |
+
+The `float` skin changes `{curr}` to `%.1f`.
 
 ### scaleColor
 
@@ -172,13 +180,4 @@ Changes the color and transparency of the round background.
 | g | 0..255 | Green channel. |
 | b | 0..255 | Blue channel. |
 | a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
-
-
-
-
-
-
-
-
-
 
