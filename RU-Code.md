@@ -11,6 +11,7 @@
 - [TimeTextIndicator](RU-TimeTextIndicator)
 - [DistanceTextIndicator](RU-DistanceTextIndicator)
 - [SlopeTextIndicator](RU-SlopeTextIndicator)
+- [TemperatureTextIndicator](RU-TemperatureTextIndicator)
 - [SpeedometerIndicator](RU-SpeedometerIndicator)
 - [SpeedChartIndicator](RU-SpeedChartIndicator)
 - [SlopeSpeedIndicator](RU-SlopeSpeedIndicator)

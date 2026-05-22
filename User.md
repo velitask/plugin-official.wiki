@@ -9,6 +9,7 @@
 | [Distance Text](User-DistanceTextIndicator) | Shows current and total track distance as editable text. |
 | [Elevation Chart](User-SlopeChartIndicator) | Shows the elevation profile along the route and the current position on the chart. |
 | [Slope Text](User-SlopeTextIndicator) | Shows slope type, percentage, distance, and elevation through an editable text template. |
+| [Temperature Text](User-TemperatureTextIndicator) | Shows current temperature with selectable scale: Celsius, Fahrenheit, or Kelvin. |
 | [Time Text](User-TimeTextIndicator) | Shows current time, date, elapsed time, or remaining time through a template. |
 | [Map](User-GeoMapIndicator) | Shows an OpenStreetMap map with an overlaid GPS track and current position marker. |
 | [Compass](User-CompassIndicator) | Shows movement direction from GPS bearing as a round compass rose. |

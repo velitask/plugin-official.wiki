@@ -62,7 +62,7 @@ public class VelitaskPlagin implements IPlagin {
     }
 
     /*
-     * All 11 built-in plugin indicators in picker display order.
+     * All 12 built-in plugin indicators in picker display order.
      * Each indicator has its own page in Code/.
      */
     @Override
@@ -73,6 +73,7 @@ public class VelitaskPlagin implements IPlagin {
             new DistanceTextIndicator(),
             new SlopeChartIndicator(),
             new SlopeTextIndicator(),
+            new TemperatureTextIndicator(),
             new TimeTextIndicator(),
             new GeoMapIndicator(),
             new CompassIndicator(),
@@ -198,11 +199,11 @@ public class VelitaskPlagin implements IPlagin {
 
 ## Purpose
 
-`VelitaskPlagin` is the entry point of the plugin-official plugin. It implements the [`IPlagin`][javadoc-IPlagin] contract: fixes the uid and version, guarantees loading of the Russian localization bundle, registers 11 built-in plugin indicators, and when importing each source with a slope sensor, computes slope groups (ascents/descents/flats) for the plugin's own DB.
+`VelitaskPlagin` is the entry point of the plugin-official plugin. It implements the [`IPlagin`][javadoc-IPlagin] contract: fixes the uid and version, guarantees loading of the Russian localization bundle, registers 12 built-in plugin indicators, and when importing each source with a slope sensor, computes slope groups (ascents/descents/flats) for the plugin's own DB.
 
 ## How it works
 
-**Registration and identification.** Returns stable uid `com.velitask.plagin.official` (used in all saved projects and DB metadata; must not be changed), version (manually from `build.gradle`), an array of 11 [`IIndicator`][javadoc-IIndicator] in picker display order, and `defineAdditionLocales()` with list `"ru"` — so the Russian bundle is loaded even with the English UI locale.
+**Registration and identification.** Returns stable uid `com.velitask.plagin.official` (used in all saved projects and DB metadata; must not be changed), version (manually from `build.gradle`), an array of 12 [`IIndicator`][javadoc-IIndicator] in picker display order, and `defineAdditionLocales()` with list `"ru"` — so the Russian bundle is loaded even with the English UI locale.
 
 **Own plugin DB.** `getDbVersion()` = 1 — runtime SDK executes [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/com/velitask/plugin/official/sql/setup/create.sql) on first plugin install into a project; on version bump it runs the corresponding `upgrade-N.sql`. Plugin tables: `slope_groups` (ascent/descent aggregates by `sensor_id`), `slope_atom_groups` (mapping `atom_id` ↔ `group_id`).
 

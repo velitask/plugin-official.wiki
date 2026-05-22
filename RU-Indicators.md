@@ -11,6 +11,7 @@
 | [TimeTextIndicator](RU-TimeTextIndicator) | — | Текущее время плеера, прошедшее с начала проекта, оставшееся до конца. Настраиваемый формат через `DateTimeFormatter`-pattern, выбор timezone. |
 | [DistanceTextIndicator](RU-DistanceTextIndicator) | distance | Текущая пройденная дистанция и полная дистанция трека. Шаблон с переменными `currNum / currUnit / fullNum / fullUnit`. |
 | [SlopeTextIndicator](RU-SlopeTextIndicator) | slope (+ БД плагина) | Текущий тип уклона (подъём/спуск/равнина), процент уклона, длина сегмента, накопленные подъём/спуск трека. 14 переменных в шаблоне, скины `short` / `detailed`. |
+| [TemperatureTextIndicator](RU-TemperatureTextIndicator) | temperature | Текущая температура из temperature-сенсора. Шаблон с переменными `currNum / currUnit / celsius`, выбор Celsius/Fahrenheit/Kelvin через единицы измерения. |
 
 ## Скорость
 
@@ -51,7 +52,7 @@
 
 | Класс | Что делает |
 |---|---|
-| [VelitaskPlagin](RU-VelitaskPlagin) | Точка входа `IPlagin`: регистрирует все 11 индикаторов, объявляет `getDbVersion()` = 1 (своя SQLite-БД для slope-аналитики), при импорте source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) через `SlopeDetector` и сохраняет в свои таблицы `slope_groups` + `slope_atom_groups`. От этих групп зависят `SlopeText`, `SlopeChart`, `SlopeSpeed`. |
+| [VelitaskPlagin](RU-VelitaskPlagin) | Точка входа `IPlagin`: регистрирует все 12 индикаторов, объявляет `getDbVersion()` = 1 (своя SQLite-БД для slope-аналитики), при импорте source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) через `SlopeDetector` и сохраняет в свои таблицы `slope_groups` + `slope_atom_groups`. От этих групп зависят `SlopeText`, `SlopeChart`, `SlopeSpeed`. |
 
 ## Internal helpers
 

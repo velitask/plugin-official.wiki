@@ -2,7 +2,7 @@
 
 [Русский](RU-Developer)
 
-Documentation for [`plugin-official`](https://github.com/velitask/plugin-official) — the package of built-in [Velitask](https://velitask.com) indicators: speedometer, distance text, slope-chart, slope-text, slope-speed, geo map, video-overlay, time text, compass, simple shapes (line, rectangle, ellipse).
+Documentation for [`plugin-official`](https://github.com/velitask/plugin-official) — the package of built-in [Velitask](https://velitask.com) indicators: speedometer, distance text, temperature text, slope-chart, slope-text, slope-speed, geo map, video-overlay, time text, compass, simple shapes (line, rectangle, ellipse).
 
 This wiki is a **technical description of this specific plugin**: what is implemented, how it works, which properties exist, and how slope / distance / geo are calculated. This is **not a tutorial** on "how to write your own plugin" — for that, read [SDK Quick Start](https://github.com/velitask/velitask-sdk/wiki/Quick-Start) and [Plugin Architecture](https://github.com/velitask/velitask-sdk/wiki/Plugin-Architecture).
 

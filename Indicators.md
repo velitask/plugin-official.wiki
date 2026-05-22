@@ -11,6 +11,7 @@ Overview of all indicators in the plugin-official plugin. Each has its own page 
 | [TimeTextIndicator](TimeTextIndicator) | — | The current player time, time elapsed since the start of the project, and time remaining until the end. Configurable format via a `DateTimeFormatter` pattern, timezone selection. |
 | [DistanceTextIndicator](DistanceTextIndicator) | distance | The current distance traveled and the full track distance. Template with variables `currNum / currUnit / fullNum / fullUnit`. |
 | [SlopeTextIndicator](SlopeTextIndicator) | slope (+ plugin DB) | The current slope type (ascent/descent/flat), slope percentage, segment length, accumulated ascent/descent of the track. 14 variables in the template, `short` / `detailed` skins. |
+| [TemperatureTextIndicator](TemperatureTextIndicator) | temperature | Current temperature from a temperature sensor. Template with `currNum / currUnit / celsius`, Celsius/Fahrenheit/Kelvin selection through measurement units. |
 
 ## Speed
 
@@ -51,7 +52,7 @@ Overview of all indicators in the plugin-official plugin. Each has its own page 
 
 | Class | What it does |
 |---|---|
-| [VelitaskPlagin](VelitaskPlagin) | `IPlagin` entry point: registers all 11 indicators, declares `getDbVersion()` = 1 (its own SQLite DB for slope analytics), and when importing a source with a slope sensor, computes slope groups (ascents/descents/flats) through `SlopeDetector` and saves them into its own `slope_groups` + `slope_atom_groups` tables. `SlopeText`, `SlopeChart`, and `SlopeSpeed` depend on these groups. |
+| [VelitaskPlagin](VelitaskPlagin) | `IPlagin` entry point: registers all 12 indicators, declares `getDbVersion()` = 1 (its own SQLite DB for slope analytics), and when importing a source with a slope sensor, computes slope groups (ascents/descents/flats) through `SlopeDetector` and saves them into its own `slope_groups` + `slope_atom_groups` tables. `SlopeText`, `SlopeChart`, and `SlopeSpeed` depend on these groups. |
 
 ## Internal helpers
 

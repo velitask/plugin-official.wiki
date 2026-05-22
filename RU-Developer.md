@@ -2,7 +2,7 @@
 
 [English](Developer)
 
-Документация для [`plugin-official`](https://github.com/velitask/plugin-official) — пакета встроенных индикаторов [Velitask](https://velitask.com): спидометр, текстовая дистанция, slope-chart, slope-text, slope-speed, geo-карта, video-overlay, текст времени, компас, простые фигуры (линия, прямоугольник, эллипс).
+Документация для [`plugin-official`](https://github.com/velitask/plugin-official) — пакета встроенных индикаторов [Velitask](https://velitask.com): спидометр, текстовая дистанция, текст температуры, slope-chart, slope-text, slope-speed, geo-карта, video-overlay, текст времени, компас, простые фигуры (линия, прямоугольник, эллипс).
 
 Эта wiki — **техническое описание именно этого плагина**: что у нас сделано, как, какие свойства, как считаются slope / distance / geo. Это **не туториал** «как написать свой плагин» — для этого читайте [SDK Quick Start](https://github.com/velitask/velitask-sdk/wiki/Quick-Start) и [Plugin Architecture](https://github.com/velitask/velitask-sdk/wiki/Plugin-Architecture).
 

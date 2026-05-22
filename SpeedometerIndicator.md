@@ -1,6 +1,6 @@
 # SpeedometerIndicator
 
-[Up](Code) | [Previous](SlopeTextIndicator) | [Next](SlopeSpeedIndicator) | [Русский](RU-SpeedometerIndicator)
+[Up](Code) | [Previous](TemperatureTextIndicator) | [Next](SlopeSpeedIndicator) | [Русский](RU-SpeedometerIndicator)
 
 ## Full source code with brief explanations
 

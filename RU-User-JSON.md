@@ -9,6 +9,7 @@
 | [Дистанция Текст](RU-User-JSON-DistanceTextIndicator) | Полный шаблон, `maket`, источник дистанции, единицы, шрифты и текстовый шаблон. |
 | [График высот](RU-User-JSON-SlopeChartIndicator) | Полный шаблон, `maket`, источник уклона, масштаб и линию графика. |
 | [Текст уклона](RU-User-JSON-SlopeTextIndicator) | Полный шаблон, `maket`, источник уклона, единицы, шрифт и текстовый шаблон. |
+| [Текст температуры](RU-User-JSON-TemperatureTextIndicator) | Полный шаблон, `maket`, источник температуры, единицы, шрифт и текстовый шаблон. |
 | [Текст времени](RU-User-JSON-TimeTextIndicator) | Полный шаблон, `maket`, часовой пояс, форматы времени и текстовый шаблон. |
 | [Карта](RU-User-JSON-GeoMapIndicator) | Полный шаблон, `maket`, карту, масштаб, прозрачность и фигуры `track`/`position`. |
 | [Компас](RU-User-JSON-CompassIndicator) | Полный шаблон, `maket`, GPS-источник и цвета компаса. |

@@ -11,6 +11,7 @@ This section is under development. A description of the Velitask official plugin
 - [TimeTextIndicator](TimeTextIndicator)
 - [DistanceTextIndicator](DistanceTextIndicator)
 - [SlopeTextIndicator](SlopeTextIndicator)
+- [TemperatureTextIndicator](TemperatureTextIndicator)
 - [SpeedometerIndicator](SpeedometerIndicator)
 - [SpeedChartIndicator](SpeedChartIndicator)
 - [SlopeSpeedIndicator](SlopeSpeedIndicator)

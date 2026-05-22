@@ -62,7 +62,7 @@ public class VelitaskPlagin implements IPlagin {
     }
 
     /*
-     * Все 11 встроенных индикаторов плагина в порядке появления в picker'е.
+     * Все 12 встроенных индикаторов плагина в порядке появления в picker'е.
      * Каждому индикатору соответствует своя страница в Code/.
      */
     @Override
@@ -73,6 +73,7 @@ public class VelitaskPlagin implements IPlagin {
             new DistanceTextIndicator(),
             new SlopeChartIndicator(),
             new SlopeTextIndicator(),
+            new TemperatureTextIndicator(),
             new TimeTextIndicator(),
             new GeoMapIndicator(),
             new CompassIndicator(),
@@ -198,11 +199,11 @@ public class VelitaskPlagin implements IPlagin {
 
 ## Назначение
 
-`VelitaskPlagin` — точка входа плагина plugin-official. Реализует контракт [`IPlagin`][javadoc-IPlagin]: фиксирует uid и версию, гарантирует загрузку русского bundle локализации, регистрирует 11 встроенных индикаторов плагина и при импорте каждого source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) для собственной БД плагина.
+`VelitaskPlagin` — точка входа плагина plugin-official. Реализует контракт [`IPlagin`][javadoc-IPlagin]: фиксирует uid и версию, гарантирует загрузку русского bundle локализации, регистрирует 12 встроенных индикаторов плагина и при импорте каждого source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) для собственной БД плагина.
 
 ## Как работает
 
-**Регистрация и идентификация.** Возвращает стабильный uid `com.velitask.plagin.official` (используется во всех сохранённых проектах и DB-метаданных, менять нельзя), версию (вручную из `build.gradle`), массив из 11 [`IIndicator`][javadoc-IIndicator] в порядке появления в picker'е, и `defineAdditionLocales()` со списком `"ru"` — чтобы русский bundle грузился даже при английской UI-локали.
+**Регистрация и идентификация.** Возвращает стабильный uid `com.velitask.plagin.official` (используется во всех сохранённых проектах и DB-метаданных, менять нельзя), версию (вручную из `build.gradle`), массив из 12 [`IIndicator`][javadoc-IIndicator] в порядке появления в picker'е, и `defineAdditionLocales()` со списком `"ru"` — чтобы русский bundle грузился даже при английской UI-локали.
 
 **Своя БД плагина.** `getDbVersion()` = 1 — runtime SDK выполняет [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/com/velitask/plugin/official/sql/setup/create.sql) при первой установке плагина в проект; при bump версии запускается соответствующий `upgrade-N.sql`. Таблицы плагина: `slope_groups` (агрегаты подъёмов/спусков по `sensor_id`), `slope_atom_groups` (mapping `atom_id` ↔ `group_id`).
 

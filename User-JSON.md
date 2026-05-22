@@ -9,6 +9,7 @@
 | [Distance Text](User-JSON-DistanceTextIndicator) | Full template, `maket`, distance source, units, fonts, and text template. |
 | [Elevation Chart](User-JSON-SlopeChartIndicator) | Full template, `maket`, slope source, scale, and chart line. |
 | [Slope Text](User-JSON-SlopeTextIndicator) | Full template, `maket`, slope source, units, font, and text template. |
+| [Temperature Text](User-JSON-TemperatureTextIndicator) | Full template, `maket`, temperature source, units, font, and text template. |
 | [Time Text](User-JSON-TimeTextIndicator) | Full template, `maket`, time zone, time formats, and text template. |
 | [Map](User-JSON-GeoMapIndicator) | Full template, `maket`, map settings, scale, transparency, and `track`/`position` figures. |
 | [Compass](User-JSON-CompassIndicator) | Full template, `maket`, GPS source, and compass colors. |

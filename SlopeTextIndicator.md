@@ -1,6 +1,6 @@
 # SlopeTextIndicator
 
-[Up](Code) | [Previous](DistanceTextIndicator) | [Next](SpeedometerIndicator) | [Русский](RU-SlopeTextIndicator)
+[Up](Code) | [Previous](DistanceTextIndicator) | [Next](TemperatureTextIndicator) | [Русский](RU-SlopeTextIndicator)
 
 ## Full source code with brief explanations
 
