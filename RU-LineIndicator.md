@@ -203,8 +203,8 @@ public class LineIndicator extends Indicator {
 - **`stroke < 1`** зажимается в 1 — иначе на high-DPI канвасе линия может стать невидимой.
 - **DIAGONAL** идёт от угла до угла — пропорция диагонали зависит от размера слоя (для квадрата 45°, для прямоугольника другой угол).
 
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-EnumArrayProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/EnumArrayProperty.html
+[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
+[javadoc-EnumArrayProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/EnumArrayProperty.html
 
 
 

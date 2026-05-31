@@ -73,7 +73,7 @@ public class SlopeDetector {
 - **Each atom → exactly one group** — there are no atoms outside groups.
 - **No immutability checks** — repeated `add()` calls after construction are valid (they simply continue the stream), but semantically they make no sense after `getGroups()`.
 
-[javadoc-SlopeSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/data/SlopeSensorAtom.html
+[javadoc-SlopeSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/SlopeSensorAtom.html
 
 
 

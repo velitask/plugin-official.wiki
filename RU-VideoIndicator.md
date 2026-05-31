@@ -193,8 +193,8 @@ public class VideoIndicator extends Indicator {
 - **`bw / 2` смещение** в координатах — стандартный приём для `drawRect` с stroke: stroke рисуется по центру линии, поэтому смещение полтолщины внутрь кадрирует рамку без обрезки.
 - Без скруглённых углов (`cr == 0`) clip-операция пропускается — лёгкая оптимизация для классического случая.
 
-[javadoc-VideoSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/VideoSourceProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
+[javadoc-VideoSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/VideoSourceProperty.html
+[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
 [java-bufferedimage]: https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/java/awt/image/BufferedImage.html
 
 

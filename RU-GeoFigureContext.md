@@ -76,7 +76,7 @@ public class GeoFigureContext extends FigureContext<GeoMapIndicator.GeoMapContex
 - **Y инвертирована корректно** — за счёт `MapZoom.pixelY(lat)` (Mercator y растёт на юг, что совпадает с pixel y сверху-вниз).
 - **Зависит от `GeoMapIndicator.GeoMapContext`** — figure-контекст знает родительский тип. Это обычная практика для типизированных figures в SDK.
 
-[javadoc-Figure]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/figures/Figure.html
+[javadoc-Figure]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/figures/Figure.html
 [geo-mapzoom]: https://github.com/abricos-platform/org.abricos.geo
 
 

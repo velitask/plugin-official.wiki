@@ -8,16 +8,19 @@
 
 - [VelitaskPlagin](RU-VelitaskPlagin)
 - [VideoIndicator](RU-VideoIndicator)
+- [ImageIndicator](RU-ImageIndicator)
 - [TimeTextIndicator](RU-TimeTextIndicator)
 - [DistanceTextIndicator](RU-DistanceTextIndicator)
 - [SlopeTextIndicator](RU-SlopeTextIndicator)
 - [TemperatureTextIndicator](RU-TemperatureTextIndicator)
+- [TextIndicator](RU-TextIndicator)
 - [SpeedometerIndicator](RU-SpeedometerIndicator)
 - [SpeedChartIndicator](RU-SpeedChartIndicator)
 - [SlopeSpeedIndicator](RU-SlopeSpeedIndicator)
 - [SlopeChartIndicator](RU-SlopeChartIndicator)
 - [CompassIndicator](RU-CompassIndicator)
 - [GeoMapIndicator](RU-GeoMapIndicator)
+- [LatLonTextIndicator](RU-LatLonTextIndicator)
 - [RectangleIndicator](RU-RectangleIndicator)
 - [EllipseIndicator](RU-EllipseIndicator)
 - [LineIndicator](RU-LineIndicator)
@@ -27,6 +30,8 @@
 - [GeoFigureContext](RU-GeoFigureContext)
 - [GeoPositionFigure](RU-GeoPositionFigure)
 - [GeoTrackFigure](RU-GeoTrackFigure)
+- [GeoPlaceBoundaryFigure](RU-GeoPlaceBoundaryFigure)
+- [GeoPlaceLabelsFigure](RU-GeoPlaceLabelsFigure)
 - [MillimetersChart](RU-MillimetersChart)
 
 

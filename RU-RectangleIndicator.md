@@ -168,8 +168,8 @@ public class RectangleIndicator extends Indicator {
 - **Скины несовместимы** между собой (как в [`VideoIndicator`](RU-VideoIndicator)) — применение второго отменяет первый.
 - Поведение при `bw == 0` и `cr == 0` — обычная сплошная заливка прямоугольника без рамки. При `bw == 0` и `cr > 0` — заливка с скруглёнными углами без видимой границы.
 
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
+[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
+[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
 
 
 

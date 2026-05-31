@@ -193,8 +193,8 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
 - **Без compaction.** Все полученные точки рисуются как `drawLine`. На очень больших треках (10k+ точек на близком zoom) может тормозить — потенциальная оптимизация: визуальный simplify (drop точек ближе 1px от предыдущей).
 - **Нет анимации «по мере проигрывания»** — трек целиком виден всегда. Для «нарастающего» трека нужна другая figure с фильтром по `timeRaw <= player.time`.
 
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
+[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
+[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
 
 
 

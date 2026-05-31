@@ -168,8 +168,8 @@ public class RectangleIndicator extends Indicator {
 - **Skins are mutually incompatible** (as in [`VideoIndicator`](VideoIndicator)) — applying the second cancels the first.
 - Behavior with `bw == 0` and `cr == 0` — regular solid rectangle fill without border. With `bw == 0` and `cr > 0` — fill with rounded corners and no visible border.
 
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
+[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
+[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
 
 
 

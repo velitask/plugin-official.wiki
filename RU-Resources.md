@@ -108,7 +108,7 @@ src/main/resources/
 - [Java ClassLoader.getResourceAsStream](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html#getResourceAsStream(java.lang.String)) — основной способ доступа к этим ресурсам в runtime.
 - Эталонная реализация работы с ресурсами — [SpeedometerIndicator](RU-SpeedometerIndicator) (SVG + binds).
 
-[javadoc-SvgProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/SvgProperty.html
+[javadoc-SvgProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SvgProperty.html
 
 
 

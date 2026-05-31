@@ -217,8 +217,8 @@ public class VelitaskPlagin implements IPlagin {
 - SQL использует placeholder `${table:slope_groups}` — runtime подставляет имя таблицы с префиксом плагина, чтобы избежать коллизий с другими плагинами.
 - `SlopeDetector`, `SlopeGroup`, `SlopeGroupAtom` — internal helpers, отдельных страниц `Code/` для них нет; описание этого хука здесь и использования групп — в [SlopeChartIndicator](RU-SlopeChartIndicator).
 
-[javadoc-IPlagin]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/IPlagin.html
-[javadoc-IIndicator]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/IIndicator.html
+[javadoc-IPlagin]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IPlagin.html
+[javadoc-IIndicator]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IIndicator.html
 
 
 

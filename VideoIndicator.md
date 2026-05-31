@@ -193,8 +193,8 @@ public class VideoIndicator extends Indicator {
 - **`bw / 2` offset** in coordinates — the standard technique for `drawRect` with stroke: stroke is drawn along the line center, so shifting by half-thickness inward frames the border without clipping.
 - Without rounded corners (`cr == 0`), the clip operation is skipped — a small optimization for the classic case.
 
-[javadoc-VideoSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/VideoSourceProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.70-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
+[javadoc-VideoSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/VideoSourceProperty.html
+[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
 [java-bufferedimage]: https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/java/awt/image/BufferedImage.html
 
 

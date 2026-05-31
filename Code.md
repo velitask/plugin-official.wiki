@@ -8,16 +8,19 @@ This section is under development. A description of the Velitask official plugin
 
 - [VelitaskPlagin](VelitaskPlagin)
 - [VideoIndicator](VideoIndicator)
+- [ImageIndicator](ImageIndicator)
 - [TimeTextIndicator](TimeTextIndicator)
 - [DistanceTextIndicator](DistanceTextIndicator)
 - [SlopeTextIndicator](SlopeTextIndicator)
 - [TemperatureTextIndicator](TemperatureTextIndicator)
+- [TextIndicator](TextIndicator)
 - [SpeedometerIndicator](SpeedometerIndicator)
 - [SpeedChartIndicator](SpeedChartIndicator)
 - [SlopeSpeedIndicator](SlopeSpeedIndicator)
 - [SlopeChartIndicator](SlopeChartIndicator)
 - [CompassIndicator](CompassIndicator)
 - [GeoMapIndicator](GeoMapIndicator)
+- [LatLonTextIndicator](LatLonTextIndicator)
 - [RectangleIndicator](RectangleIndicator)
 - [EllipseIndicator](EllipseIndicator)
 - [LineIndicator](LineIndicator)
@@ -27,6 +30,8 @@ This section is under development. A description of the Velitask official plugin
 - [GeoFigureContext](GeoFigureContext)
 - [GeoPositionFigure](GeoPositionFigure)
 - [GeoTrackFigure](GeoTrackFigure)
+- [GeoPlaceBoundaryFigure](GeoPlaceBoundaryFigure)
+- [GeoPlaceLabelsFigure](GeoPlaceLabelsFigure)
 - [MillimetersChart](MillimetersChart)
 
 
