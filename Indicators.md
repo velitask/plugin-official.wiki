@@ -1,83 +1,94 @@
 # Indicators
 
-[Русский](RU-Indicators)
+[Up](Developer) | [Русский](RU-Indicators)
 
-Overview of all indicators in the plugin-official plugin. Each has its own page in [`Code/`](Code) with the full source code and detailed analysis.
+An overview of all 26 indicators of the plugin-official plugin. Each one has a code page with the full source and a walkthrough (table of contents — [Code](Code)) and a JSON page with the save format. The user-facing description is at [User](User).
 
-## Texts
-
-| Indicator | Source | What it shows |
-|---|---|---|
-| [TimeTextIndicator](TimeTextIndicator) | — | The current player time, time elapsed since the start of the project, and time remaining until the end. Configurable format via a `DateTimeFormatter` pattern, timezone selection. |
-| [DistanceTextIndicator](DistanceTextIndicator) | distance | The current distance traveled and the full track distance. Template with variables `currNum / currUnit / fullNum / fullUnit`. |
-| [SlopeTextIndicator](SlopeTextIndicator) | slope (+ plugin DB) | The current slope type (ascent/descent/flat), slope percentage, segment length, accumulated ascent/descent of the track. 14 variables in the template, `short` / `detailed` skins. |
-| [TemperatureTextIndicator](TemperatureTextIndicator) | temperature | Current temperature from a temperature sensor. Template with `currNum / currUnit / celsius`, Celsius/Fahrenheit/Kelvin selection through measurement units. |
-
-## Speed
+## Media
 
 | Indicator | Source | What it shows |
 |---|---|---|
-| [SpeedometerIndicator](SpeedometerIndicator) | distance | A classic round speedometer with a needle and numeric value. 40 / 80 / 160 / 320 km/h scales. SVG graphics with configurable colors. |
-| [SlopeSpeedIndicator](SlopeSpeedIndicator) | slope + distance | Two-line indicator: slope with arrow and percentage on top, speed below. The slope color depends on the type (ascent/descent/flat). |
+| [VideoIndicator](VideoIndicator) | video | The video source frame for the current moment in a picture-in-picture window: fit modes, a frame with rounded corners, sound with volume, adaptive source selection inside a slider. |
+| [AudioIndicator](AudioIndicator) | audio | A scrolling waveform of an audio file with a current-moment line; plays the sound. |
+| [ImageIndicator](ImageIndicator) | image | A static image: fit modes, a frame with rounded corners, adaptive source selection. |
+| [SliderIndicator](SliderIndicator) | project videos and images | Draws nothing itself: lays the project sources out into a schedule of slides and pauses and controls the time, visibility and volume of the nested "Video" and "Image" indicators; appearance and disappearance effects; the project time map. |
 
-## Charts
+## Speed and distance
 
 | Indicator | Source | What it shows |
 |---|---|---|
-| [SpeedChartIndicator](SpeedChartIndicator) | distance | Speed chart along distance — a window around the current position, fill with color interpolation (green→red by speed level), dashed average line, "you are here" marker. |
-| [SlopeChartIndicator](SlopeChartIndicator) | slope (+ plugin DB) | Elevation profile along distance with colored fill by slope-group type (ascents are reddish, descents are greenish). |
+| [SpeedometerIndicator](SpeedometerIndicator) | distance | A round speedometer with a needle, a tail and a number. Scales of 40 / 80 / 160 / 320 km/h, SVG artwork with configurable colors. |
+| [DistanceTextIndicator](DistanceTextIndicator) | distance | The covered and full track distance from a text template in the selected units. |
+| [SpeedTextIndicator](SpeedTextIndicator) | speed | The current speed from a text template in the selected units. |
+
+## Slope and charts
+
+| Indicator | Source | What it shows |
+|---|---|---|
+| [SlopeChartIndicator](SlopeChartIndicator) | slope (+ plugin DB) | The elevation profile along the distance, filled by groups of climbs, descents and flats, with a position marker. |
+| [SpeedChartIndicator](SpeedChartIndicator) | distance | A speed chart in a window around the current position: a fill whose color shifts with the speed level, and an average speed line. |
+| [SlopeTextIndicator](SlopeTextIndicator) | slope (+ plugin DB) | The slope type, percent, length and height difference of the group, and the accumulated climb and descent, from a text template. |
+| [SlopeSpeedIndicator](SlopeSpeedIndicator) | slope + distance | Two lines: the slope with a percent and a color by type, and the speed below it. |
+
+## Sensors
+
+| Indicator | Source | What it shows |
+|---|---|---|
+| [TemperatureTextIndicator](TemperatureTextIndicator) | temperature | The current temperature in the selected scale from a text template. |
+| [HeartTextIndicator](HeartTextIndicator) | heart rate | The current heart rate from a text template. |
+| [PowerTextIndicator](PowerTextIndicator) | power | The current power from a text template. |
+| [LapTextIndicator](LapTextIndicator) | laps | The current lap number, the total number of laps and how many are left. |
+| [CadenceTextIndicator](CadenceTextIndicator) | cadence | The current cadence from a text template. |
+
+## Time and text
+
+| Indicator | Source | What it shows |
+|---|---|---|
+| [TimeTextIndicator](TimeTextIndicator) | reference source (optional) | The current time in the selected zone and format, and the elapsed and remaining time — from the reference source or from the project period. |
+| [SubtitlesIndicator](SubtitlesIndicator) | subtitles | The current subtitle line: whole, by words, by characters or karaoke; highlight and background. |
+| [TextIndicator](TextIndicator) | — | An arbitrary static caption. |
+| [FileExtensionIndicator](FileExtensionIndicator) | source file | The file extension drawn large across the whole layer — a fallback thumbnail for files of an unknown type. |
 
 ## Geolocation
 
 | Indicator | Source | What it shows |
 |---|---|---|
-| [GeoMapIndicator](GeoMapIndicator) | geo + OSM tiles | OSM map with auto-zoom by track or manual zoom; supports tile transparency and hiding the background. Figures are drawn on the map: `GeoTrackFigure` (track) and `GeoPositionFigure` (position point). |
-| [CompassIndicator](CompassIndicator) | geo | A compass that rotates by the track bearing (direction of movement, not magnetic north). SVG with configurable colors. |
+| [LatLonTextIndicator](LatLonTextIndicator) | geolocation | Latitude and longitude: signed decimal, with N/S/E/W, or degrees-minutes-seconds. |
+| [GeoMapIndicator](GeoMapIndicator) | geolocation + OSM tiles | A map around the current position or over the whole track, with 3D tilt and rotation; on top of it are the figures: track, position marker, settlement boundaries and labels. |
+| [CompassIndicator](CompassIndicator) | geolocation | A compass rose rotated to the direction of movement (by GPS, not by magnetic north). |
 
-## Video
-
-| Indicator | Source | What it shows |
-|---|---|---|
-| [VideoIndicator](VideoIndicator) | video | Video frame window for the selected source at the current point in time. Configurable border and rounded corners. Useful for picture-in-picture. |
-
-## Decor / shapes
+## Shapes
 
 | Indicator | Source | What it shows |
 |---|---|---|
-| [LineIndicator](LineIndicator) | — | A decorative line through the layer: horizontal, vertical, diagonal (two types). Color, thickness, dash pattern. |
-| [RectangleIndicator](RectangleIndicator) | — | Rectangle with fill and optional border; supports rounded corners. Most often used as a "background" for texts. |
-| [EllipseIndicator](EllipseIndicator) | — | Oval inscribed in a rectangular layer. On a square layer, it is a circle. Fill + border. |
+| [RectangleIndicator](RectangleIndicator) | — | A rectangle with a fill and a border with rounded corners — for example, a backing under text. |
+| [EllipseIndicator](EllipseIndicator) | — | An ellipse inscribed into the layer (a circle on a square layer) with a fill and a stroke. |
+| [LineIndicator](LineIndicator) | — | A straight line across the layer: horizontal, vertical or one of the two diagonals; color, thickness, dashes. |
 
 ## Plugin entry point
 
 | Class | What it does |
 |---|---|
-| [VelitaskPlagin](VelitaskPlagin) | `IPlagin` entry point: registers all 12 indicators, declares `getDbVersion()` = 1 (its own SQLite DB for slope analytics), and when importing a source with a slope sensor, computes slope groups (ascents/descents/flats) through `SlopeDetector` and saves them into its own `slope_groups` + `slope_atom_groups` tables. `SlopeText`, `SlopeChart`, and `SlopeSpeed` depend on these groups. |
+| [VelitaskPlagin](VelitaskPlagin) | The `IPlagin` entry point: registers all 26 indicators, declares its own DB (`getDbVersion()` = 1) and, when a source with a slope sensor is imported, builds the groups of climbs, descents and flats through `SlopeDetector`. "Slope Text", "Elevation Chart" and "Slope and Speed" depend on these groups. |
 
-## Internal helpers
+## Helper classes
 
-Helper classes from the `charts/`, `slope/`, and `geo/` subpackages. They are not shown in the indicator picker, but they have their own pages in `Code/` because they are used in the render logic of the main indicators.
+Classes from the `geo/`, `slope/` and `charts/` subpackages and the slider classes. They do not appear in the application's indicator list, but each has a code page — they are used by the main indicators.
 
-| Class | Uses | What it does |
+| Class | Package | What it does |
 |---|---|---|
-| [MillimetersChart](MillimetersChart) | `charts/` | mm↔pixels converter for chart indicators (used by `SpeedChart`, `SlopeChart`). |
-| [SlopeDetector](SlopeDetector) | `slope/` | Streaming aggregator of slope atoms into groups by slope type. Used by `VelitaskPlagin.onSourceImported`. |
-| [SlopeGroup](SlopeGroup) | `slope/` | Mutable accumulator for one slope group; can build a summary `SlopeGroupAtom` for INSERT into the DB. |
-| [SlopeGroupAtom](SlopeGroupAtom) | `slope/` | DTO for a row of the `slope_groups` table. Mapped by reflection from `PluginDatabase`. |
-| [GeoFigureContext](GeoFigureContext) | `geo/` | Base figure context for all geo figures; provides `toScreenX/Y` for projecting lat/lon into pixels. |
-| [GeoPositionFigure](GeoPositionFigure) | `geo/` | "You are here" marker over `GeoMapIndicator`. |
-| [GeoTrackFigure](GeoTrackFigure) | `geo/` | Full track as a polyline over `GeoMapIndicator`. |
-
-## What is inside Code/
-
-The `Code/` folder contains detailed pages for each Java class of the plugin:
-- **Full source code** with inline `/* */` comments explaining each field and method.
-- **Purpose** — what the class does and who it is for.
-- **How it works** — three short paragraphs: what data it takes → which settings it accounts for → how it draws.
-- **Features and limitations** — non-obvious traps that are not visible from the code.
-
-The production source in `src/main/java/...` is intentionally **clean** (without JavaDoc or comments) — all descriptions live here in the wiki.
-
-
-
-
+| [GeoFigureContext](GeoFigureContext) | `geo/` | The shared map figure context: projects latitude and longitude to pixels through the map transform (rotation, tilt). |
+| [GeoTrackFigure](GeoTrackFigure) | `geo/` | The track as a polyline — whole, or only the covered part. |
+| [GeoPositionFigure](GeoPositionFigure) | `geo/` | The current position marker. |
+| [GeoPlaceBoundaryFigure](GeoPlaceBoundaryFigure) | `geo/` | Settlement boundaries with the current one highlighted. |
+| [GeoPlaceLabelsFigure](GeoPlaceLabelsFigure) | `geo/` | Settlement labels by type and zoom thresholds. |
+| [SlopeDetector](SlopeDetector) | `slope/` | Streaming split of slope points into groups by type. Used by `VelitaskPlagin.onSourceImported`. |
+| [SlopeGroup](SlopeGroup) | `slope/` | The accumulator of a single group; builds the final row for the DB. |
+| [SlopeGroupAtom](SlopeGroupAtom) | `slope/` | A row of the `slope_groups` table of the plugin DB. |
+| [MillimetersChart](MillimetersChart) | `charts/` | Converts distance millimeters to pixels for "Elevation Chart" and "Speed Chart". |
+| [SliderTimeMode](SliderTimeMode) | slider | The time mode of slides. |
+| [SliderAppearanceIn](SliderAppearanceIn) | slider | Appearance effects. |
+| [SliderAppearanceOut](SliderAppearanceOut) | slider | Disappearance effects. |
+| [SliderSegmentKind](SliderSegmentKind) | slider | The kind of a schedule segment: a source (slide) or an empty segment (pause). |
+| [SliderSegment](SliderSegment) | slider | A schedule segment. |
+| [SliderTimelineMap](SliderTimelineMap) | slider | The schedule of slides and pauses and the time conversion. |

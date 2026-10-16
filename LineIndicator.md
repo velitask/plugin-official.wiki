@@ -1,14 +1,15 @@
 # LineIndicator
 
-[Up](Code) | [Previous](CompassIndicator) | [Next](RectangleIndicator) | [Русский](RU-LineIndicator)
+[Up](Code) | [Previous](EllipseIndicator) | [Next](GeoFigureContext) | [Русский](RU-LineIndicator)
 
-## Full source code with brief explanations
+## Full source with short comments
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [LineIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/LineIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [LineIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/LineIndicator.java): production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -26,13 +27,9 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Decorative line: horizontal, vertical, or diagonal (UP/DOWN)
- * through the entire layer. Color, thickness, and style (solid/dash) — through LineProperty.
- */
 public class LineIndicator extends Indicator {
 
-    /* Four line directions. render() calculates endpoint coordinates. */
+    /* Line direction; the order of the constants defines the index in JSON. */
     public static enum LineDirection {
         HORIZONTAL,
         VERTICAL,
@@ -40,18 +37,27 @@ public class LineIndicator extends Indicator {
         DIAGONAL_UP
     }
 
+    /* Indicator name; the full layer name in JSON: com.velitask.plagin.official.line. */
     public static final String NAME = "line";
 
+    /* Prefix of the indicator's localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Line style: color, thickness, dash pattern. */
+    /* Line: color, thickness, line style, and dash pattern. */
     private final LineProperty mLine = new LineProperty();
 
-    /* Anonymous EnumArrayProperty with localized labels for the UI picker. */
+    /* Line direction; horizontal by default (index 0). */
     private final EnumArrayProperty<LineDirection> mDirection
             = new EnumArrayProperty<>(LineDirection.class) {
-        @Override public String getName() { return "direction"; }
-        @Override public String getTitle() { return localized(KEY + ".direction.title"); }
+        @Override
+        public String getName() {
+            return "direction";
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".direction.title");
+        }
 
         @Override
         protected String[] defineTitles() {
@@ -64,13 +70,28 @@ public class LineIndicator extends Indicator {
         }
     };
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Initial layout: top-left, 100/100 margins, size 400x20 (narrow horizontal). */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Default maket: top left, layer 400 x 20. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -79,22 +100,20 @@ public class LineIndicator extends Indicator {
     }
 
     @Override
+    /* The property order defines the order in the panel and in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mLine, mDirection};
     }
 
     @Override
+    /* Both properties are shown in the "Appearance" group. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mLine, PropertyGroup.APPEARANCE);
         config.set(mDirection, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Two built-in skins:
-     *   dashed — white 2px dashed;
-     *   bold — white thick 8px solid.
-     */
     @Override
+    /* Skins set the color, thickness, and style of the line. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("dashed", localized(KEY + ".skin.dashed"))
@@ -110,40 +129,54 @@ public class LineIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: calculates line endpoints by direction, draws
-     * with a built BasicStroke (with dash when a pattern is present).
-     */
     @Override
+    /* Rendering of a single frame. */
     public void render(IndicatorContext indicatorContext) {
         LineIndicatorContext ctx = (LineIndicatorContext) indicatorContext;
         Graphics2D g = ctx.graphics;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        /* Minimum thickness is 1 — otherwise invisible. */
+        /* Thickness with the scale applied, but not less than one pixel. */
         float stroke = (float) (ctx.line.thickness * ctx.scale);
-        if (stroke < 1) stroke = 1;
+        if (stroke < 1) {
+            stroke = 1;
+        }
 
         g.setColor(ctx.line.color);
+        /* The stroke is built from the line pattern. */
         g.setStroke(buildStroke(stroke, ctx.line.dashPattern));
 
-        /* Line endpoint coordinates for four directions. */
         int x1, y1, x2, y2;
+        /* The ends of the segment depend on the direction; an unknown direction is treated as horizontal. */
         LineDirection dir = ctx.direction == null ? LineDirection.HORIZONTAL : ctx.direction;
         switch (dir) {
-            case VERTICAL -> { x1 = x2 = ctx.width / 2; y1 = 0; y2 = ctx.height; }
-            case DIAGONAL_DOWN -> { x1 = 0; y1 = 0; x2 = ctx.width; y2 = ctx.height; }
-            case DIAGONAL_UP -> { x1 = 0; y1 = ctx.height; x2 = ctx.width; y2 = 0; }
-            default -> { x1 = 0; x2 = ctx.width; y1 = y2 = ctx.height / 2; }
+            case VERTICAL -> {
+                x1 = x2 = ctx.width / 2;
+                y1 = 0;
+                y2 = ctx.height;
+            }
+            case DIAGONAL_DOWN -> {
+                x1 = 0;
+                y1 = 0;
+                x2 = ctx.width;
+                y2 = ctx.height;
+            }
+            case DIAGONAL_UP -> {
+                x1 = 0;
+                y1 = ctx.height;
+                x2 = ctx.width;
+                y2 = 0;
+            }
+            default -> {
+                x1 = 0;
+                x2 = ctx.width;
+                y1 = y2 = ctx.height / 2;
+            }
         }
         g.drawLine(x1, y1, x2, y2);
     }
 
-    /*
-     * Helper: builds BasicStroke from width and dash-pattern string.
-     * Pattern format "10,5,3,5" → array of float dashes.
-     * With invalid pattern → solid stroke (graceful fallback).
-     */
+    /* The pattern is numbers separated by commas; with an empty or invalid pattern the line is solid. */
     private static BasicStroke buildStroke(float width, String pattern) {
         if (pattern == null || pattern.isBlank()) {
             return new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
@@ -153,7 +186,9 @@ public class LineIndicator extends Indicator {
         try {
             for (int i = 0; i < parts.length; i++) {
                 dash[i] = Float.parseFloat(parts[i].trim());
-                if (dash[i] <= 0) throw new NumberFormatException();
+                if (dash[i] <= 0) {
+                    throw new NumberFormatException();
+                }
             }
         } catch (NumberFormatException ex) {
             return new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER);
@@ -164,21 +199,23 @@ public class LineIndicator extends Indicator {
         );
     }
 
+    /* Snapshot of the property values for a single frame. */
     public class LineIndicatorContext extends IndicatorContext {
 
         public final LineProperty.LineContext line;
         public final LineDirection direction;
 
-        public LineIndicatorContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            line = mLine.createContext();
-            direction = mDirection.get();
+        public LineIndicatorContext(FrameContext frame) {
+            super(frame);
+            line = mLine.createContext(frame);
+            direction = mDirection.get(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new LineIndicatorContext(player, canvas);
+    /* Creation of the frame context. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new LineIndicatorContext(frame);
     }
 
 }
@@ -186,26 +223,25 @@ public class LineIndicator extends Indicator {
 
 ## Purpose
 
-`LineIndicator` is a decorative line through the layer: horizontal, vertical, or diagonal (two types). Color, thickness, and style (solid/dashed with arbitrary dash pattern) are configurable. Useful as a divider / underline for composition elements, or as a decorative accent.
+`LineIndicator` is a decorative straight line: horizontal, vertical, or one of the two diagonals of the layer. The color, thickness, and line style (solid, dashed, and others) are configurable. It does not use data from sources.
 
 ## How it works
 
-**Data.** Sensors are not used — the line is purely decorative.
+**Data.** Sensors and sources are not used; the indicator depends only on its own properties and on the layer size.
 
-**Settings.** Two properties: [`LineProperty`][javadoc-LineProperty] (composite — color, thickness, dash pattern) and an anonymous [`EnumArrayProperty<LineDirection>`][javadoc-EnumArrayProperty] with four values (HORIZONTAL/VERTICAL/DIAGONAL_DOWN/DIAGONAL_UP). Direction labels are localized through `localized(...)` dynamically in `defineTitles()`.
+**Settings.** Two properties in the order of `defineProperties()`:
 
-**Drawing.** Based on the selected direction, endpoint `(x1, y1)`/`(x2, y2)` are calculated across the entire layer width/height. `BasicStroke` is assembled from thickness (minimum 1px) and dash pattern (a string like `"10,5,3,5"` is parsed into a float array; invalid pattern → graceful fallback to solid stroke).
+- `line` - `LineProperty` with the nested `lineColor` (white by default), `thickness` (0..50, 1 by default), `style` (the line style, index 0..7: `SOLID`, `DASH`, `DOT`, `DASH_DOT`, `DASH_DOT_DOT`, `LONG_DASH`, `SHORT_DASH`, `CUSTOM`; `SOLID` by default), and `dashPattern` (a string of numbers separated by commas);
+- `direction` - `EnumArrayProperty<LineDirection>`: `HORIZONTAL` (0), `VERTICAL` (1), `DIAGONAL_DOWN` (2, ↘), `DIAGONAL_UP` (3, ↗); 0 by default.
+
+Both properties are shown in the `PropertyGroup.APPEARANCE` group. Skins: `dashed` (white, thickness 2, dashed) and `bold` (white, thickness 8, solid).
+
+**Rendering.** The thickness is `stroke = thickness × ctx.scale`, but not less than 1. The stroke is built by `buildStroke`: if `dashPattern` is empty or cannot be parsed (a non-numeric value or a number ≤ 0), the line is solid; otherwise the pattern is passed to `BasicStroke` as an array of dashes. The ends of the segment: horizontal - the left and right edges at mid-height; vertical - the top and bottom at mid-width; `DIAGONAL_DOWN` - from the top-left to the bottom-right corner; `DIAGONAL_UP` - from the bottom-left to the top-right corner.
 
 ## Features and limitations
 
-- **Line always spans the entire layer** — endpoints at `(0, *)` and `(width, *)` (or the vertical equivalent). To make the line shorter, reduce the layer size in Maket.
-- **Dash pattern is a comma-separated string**, not an array. This is a UI simplification: the user enters `"10,5"` as "10 black, 5 gaps". Invalid input does not break the indicator — it simply uses solid stroke.
-- **`stroke < 1`** is clamped to 1 — otherwise the line may become invisible on a high-DPI canvas.
-- **DIAGONAL** goes from corner to corner — the diagonal proportion depends on layer size (45° for a square, another angle for a rectangle).
-
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-EnumArrayProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/EnumArrayProperty.html
-
-
-
-
+- **The dash pattern is chosen by the line style.** When `style` changes, `dashPattern` receives the pattern of the selected style (for example, `12,6` for `DASH`); when the pattern is edited by hand, the style switches to `CUSTOM`.
+- **The dash lengths are not scaled**, unlike the thickness: on a large canvas the dashes look smaller relative to the line.
+- **A thickness of 0** still gives a 1-pixel line.
+- **The line ends are butt caps** (`CAP_BUTT`), and the joins are mitered (`JOIN_MITER`).
+- **The line layer is usually narrow** (default maket 400 × 20): a horizontal line lies at the middle of the layer height.

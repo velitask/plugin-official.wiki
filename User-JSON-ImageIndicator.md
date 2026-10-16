@@ -1,10 +1,10 @@
 # Image JSON
 
-[Back to list](User-JSON) | [Indicator page](User-ImageIndicator) | [Russian](RU-User-JSON-ImageIndicator)
+[Back to list](User-JSON) | [Indicator page](User-ImageIndicator) | [Русский](RU-User-JSON-ImageIndicator)
 
 ## Purpose
 
-This page describes the JSON template for the `image` indicator for manual `.vttp` editing.
+This page describes the JSON template of the `image` indicator for manual editing of `.vttp`.
 
 ## Full Template
 
@@ -15,7 +15,15 @@ This page describes the JSON template for the `image` indicator for manual `.vtt
     "maket": { "preset": "auto" },
     "properties": {
       "imageSource": {},
-      "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{"value":0}}
+      "adaptive": {"value": false},
+      "fit": {"value": 0},
+      "border": {
+        "lineColor": {"r": 255, "g": 255, "b": 255, "a": 255},
+        "thickness": {},
+        "style": {"value": 0},
+        "dashPattern": {"value": ""},
+        "cornerRadius": {}
+      }
     }
   }
 }
@@ -25,7 +33,7 @@ This page describes the JSON template for the `image` indicator for manual `.vtt
 
 ### imageSource
 
-Selects the image for the overlay from the project sources.
+Selects the image for the layer. It is left empty in the template: the source is selected in the project after the template is applied.
 
 ```json
 {
@@ -35,40 +43,155 @@ Selects the image for the overlay from the project sources.
 
 | Field | Values | What it does |
 |---|---|---|
-| sourceId | source id in the project | In a real Mixel, selects the image source. It may be omitted in a template. |
-| sensorId | sensor id in the source | In a real Mixel, selects the concrete sensor. It may be omitted in a template. |
+| `sourceId.value` | number, `0` means not selected | Number of the source (image) in the project. The field is not written in the template. |
+
+### adaptive
+
+Turns on automatic picking of the image: the one whose time span is current is shown. If there is no suitable one, nothing is shown.
+
+```json
+{
+  "adaptive": {"value": false}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | `false`, `true` | `false` uses the selected source; `true` picks the source automatically by the current moment of the project. |
+
+### fit
+
+Selects how the image fits into the layer.
+
+```json
+{
+  "fit": {"value": 0}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | `0`, `1`, `2`, `3` | Number of the scaling option. |
+
+| `value` | Option in the UI | What happens |
+|---|---|---|
+| `0` | Fill (crop) | The image covers the whole layer, the excess at the edges is cropped. |
+| `1` | Fit (letterbox) | The whole image is visible, empty margins are possible. |
+| `2` | Stretch | Stretched over the whole layer, the aspect ratio is not kept. |
+| `3` | Center | Original size in the center, the excess is cropped. |
+
+Any other number is read as `0`.
 
 ### border
 
-Configures the border color, thickness, line style, dash pattern, and corner radius.
+A border around the image: color, thickness, and corner rounding. It consists of five nested fields.
 
 ```json
 {
-  "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{"value":0}}
+  "border": {
+    "lineColor": {"r": 255, "g": 255, "b": 255, "a": 255},
+    "thickness": {},
+    "style": {"value": 0},
+    "dashPattern": {"value": ""},
+    "cornerRadius": {}
+  }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| lineColor | `r/g/b/a` object | Border line color. |
-| thickness.value | number, `0` no border | Border thickness. |
-| style.value | `0` solid, `1` dashed, `2` dotted, `3` dash-dot, `4` dash-dot-dot, `5` long dash, `6` short dash, `7` custom | Border line style. |
-| dashPattern.value | string | Custom dash pattern; filled automatically when a style is selected. |
-| cornerRadius.value | `0..500` | Corner radius; `0` — straight corners. |
+| `lineColor` | object `r`, `g`, `b`, `a` | Border color. |
+| `thickness` | object `value` | Border thickness. |
+| `style` | object `value` | Line style (does not affect this indicator). |
+| `dashPattern` | object `value` | Dash pattern (does not affect this indicator). |
+| `cornerRadius` | object `value` | Corner radius. |
 
 #### lineColor
 
-Changes the border line color and opacity.
+Color and transparency of the border.
 
 ```json
 {
-  "lineColor": {"r":255,"g":255,"b":255,"a":255}
+  "lineColor": {"r": 255, "g": 255, "b": 255, "a": 255}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Opacity: 0 fully transparent, 255 opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` is fully transparent, `255` is opaque. |
+
+#### thickness
+
+Border thickness in pixels.
+
+```json
+{
+  "thickness": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | `0..50` | Border thickness; `0` means no border. |
+
+An empty object `{}` means the default value, `1`. To set your own, write, for example, `{"value": 3}`.
+
+#### style
+
+Line style of the border. For this indicator the value is saved, but the line is always drawn solid.
+
+```json
+{
+  "style": {"value": 0}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | `0..7` | Number of the line style. |
+
+| `value` | Option in the UI |
+|---|---|
+| `0` | Solid |
+| `1` | Dash |
+| `2` | Dot |
+| `3` | Dash-dot |
+| `4` | Dash-dot-dot |
+| `5` | Long dash |
+| `6` | Short dash |
+| `7` | Custom |
+
+#### dashPattern
+
+A custom dash pattern for the "Custom" style. For this indicator the value is saved but does not affect how the border looks.
+
+```json
+{
+  "dashPattern": {"value": ""}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | string, for example `"12,6"` | Alternating dash and gap lengths; an empty string means a solid line. |
+
+#### cornerRadius
+
+Rounding of the corners of the image and the border.
+
+```json
+{
+  "cornerRadius": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `value` | `0..500` | Corner radius; `0` means square corners. |
+
+An empty object `{}` means the default value, `0`. To set your own, write, for example, `{"value": 30}`.
+
+A border with thickness `0` is not drawn, but the corner rounding still applies.

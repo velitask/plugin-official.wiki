@@ -1,6 +1,6 @@
 # CompassIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-VideoIndicator) | [Следующий](RU-LineIndicator) | [English](CompassIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-GeoMapIndicator) | [Следующий](RU-RectangleIndicator) | [English](CompassIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,6 +9,7 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -26,51 +27,51 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Компас: SVG-картинка с поворачивающейся стрелкой по bearing трека.
- * Bearing вычисляется из geo-сенсора (latDelta, lonDelta) — направление
- * движения, а не магнитный север (магнитное склонение не учитывается).
- */
 public class CompassIndicator extends Indicator {
 
+    /* Имя индикатора; полное имя слоя в JSON: com.velitask.plagin.official.compass. */
     public static final String NAME = "compass";
 
+    /* Префикс ключей локализации индикатора. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Источник geo-данных — нужны атомы с latDelta/lonDelta для bearing. */
+    /* Гео-сенсор: из него берётся направление движения. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
-    /* Цвет тела компаса (фон-кружок). */
+    /* Цвет корпуса (по умолчанию 223344). */
     private static final String BODY_COLOR = "bodyColor";
     private final ColorProperty mBodyColor = new ColorProperty(
-            new Color(0x22, 0x33, 0x44), BODY_COLOR,
-            localized(KEY + "." + BODY_COLOR + ".title"));
+            new Color(0x22, 0x33, 0x44),
+            BODY_COLOR,
+            localized(KEY + "." + BODY_COLOR + ".title")
+    );
 
-    /* Цвет внешнего кольца + делений (тиков). */
+    /* Цвет кольца и делений (по умолчанию белый). */
     private static final String RING_COLOR = "ringColor";
     private final ColorProperty mRingColor = new ColorProperty(
-            Color.WHITE, RING_COLOR,
-            localized(KEY + "." + RING_COLOR + ".title"));
+            Color.WHITE,
+            RING_COLOR,
+            localized(KEY + "." + RING_COLOR + ".title")
+    );
 
-    /* Цвет северной стрелки. */
+    /* Цвет северной части стрелки (по умолчанию CC3333). */
     private static final String NEEDLE_NORTH_COLOR = "needleNorthColor";
     private final ColorProperty mNeedleNorthColor = new ColorProperty(
-            new Color(0xcc, 0x33, 0x33), NEEDLE_NORTH_COLOR,
-            localized(KEY + "." + NEEDLE_NORTH_COLOR + ".title"));
+            new Color(0xcc, 0x33, 0x33),
+            NEEDLE_NORTH_COLOR,
+            localized(KEY + "." + NEEDLE_NORTH_COLOR + ".title")
+    );
 
-    /* Цвет южной стрелки. */
+    /* Цвет южной части стрелки (по умолчанию DDDDDD). */
     private static final String NEEDLE_SOUTH_COLOR = "needleSouthColor";
     private final ColorProperty mNeedleSouthColor = new ColorProperty(
-            new Color(0xdd, 0xdd, 0xdd), NEEDLE_SOUTH_COLOR,
-            localized(KEY + "." + NEEDLE_SOUTH_COLOR + ".title"));
+            new Color(0xdd, 0xdd, 0xdd),
+            NEEDLE_SOUTH_COLOR,
+            localized(KEY + "." + NEEDLE_SOUTH_COLOR + ".title")
+    );
 
-    /*
-     * SVG-компас с привязками:
-     *   .body — fill mBodyColor;
-     *   .ring и .tick — stroke mRingColor (одинаковый цвет);
-     *   .needle-n — fill mNeedleNorthColor;
-     *   .needle-s — fill mNeedleSouthColor.
-     */
+    /* SVG розы компаса: цвета свойств подставляются в элементы по CSS-селекторам. */
+    /* Это свойство не сохраняется в JSON и не видно в панели. */
     private final SvgProperty mCompassSvg = new SvgProperty("CompassSvg", "svg/compass.svg")
             .bind(".body", "fill", mBodyColor)
             .bind(".ring", "stroke", mRingColor)
@@ -78,13 +79,28 @@ public class CompassIndicator extends Indicator {
             .bind(".needle-n", "fill", mNeedleNorthColor)
             .bind(".needle-s", "fill", mNeedleSouthColor);
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: верх-справа, отступ 50/50, размер 200x200. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: справа сверху, слой 200 x 200. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -93,11 +109,13 @@ public class CompassIndicator extends Indicator {
     }
 
     @Override
+    /* Сохраняются и показываются только сенсор и четыре цвета. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mGeoSensor, mBodyColor, mRingColor, mNeedleNorthColor, mNeedleSouthColor};
     }
 
     @Override
+    /* Цвета выводятся в группе «Внешний вид». */
     public void configureDisplay(DisplayConfig config) {
         config.set(mBodyColor, PropertyGroup.APPEARANCE);
         config.set(mRingColor, PropertyGroup.APPEARANCE);
@@ -105,12 +123,8 @@ public class CompassIndicator extends Indicator {
         config.set(mNeedleSouthColor, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Два встроенных скина:
-     *   dark — тёмный body + светлое кольцо + ярко-красная северная стрелка;
-     *   brass — латунные тона (медный body, песочное кольцо, бордовая стрелка).
-     */
     @Override
+    /* Скины меняют все четыре цвета сразу. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("dark", localized(KEY + ".skin.dark"))
@@ -128,52 +142,46 @@ public class CompassIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: считает bearing из последнего deltatime, рисует SVG с rotation.
-     * Без атома bearing = 0 (стрелка смотрит вверх).
-     */
     @Override
+    /* Отрисовка одного кадра. */
     public void render(IndicatorContext indicatorContext) {
         CompassContext ctx = (CompassContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
+        /* Без данных стрелка смотрит на север (азимут 0). */
         double bearing = 0;
-        long rawTime = mGeoSensor.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mGeoSensor.clampToSensorRange(rawTime);
-        }
-        GeoSensorAtom atom = mGeoSensor.queryAtom(rawTime);
+        GeoSensorAtom atom = ctx.geoSensor.queryAtom();
         if (atom != null) {
-            /*
-             * Bearing из direction vector (latDelta, lonDelta) на широте lat.
-             * Это направление движения (track-bearing), не магнитный.
-             */
+            /* Азимут считается по приращению координат и широте. */
             bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
         }
 
-        /* Квадратный inscribed-размер с центрированием в слое. */
+        /* Компас квадратный и центрируется в слое. */
         int size = Math.min(ctx.width, ctx.height);
         int x = (ctx.width - size) / 2;
         int y = (ctx.height - size) / 2;
 
-        /* Render SVG с rotation = bearing. */
+        /* SVG поворачивается на азимут. */
         ctx.compassSvg.render(g, x, y, size, size, bearing);
     }
 
-    /* Контекст с подготовленным SVG-context (применит cached цветовые bind'ы). */
+    /* Снимок значений свойств для одного кадра. */
     public class CompassContext extends IndicatorContext {
 
+        public final GeoSensorProperty.GeoSensorContext geoSensor;
         public final SvgProperty.SvgContext compassSvg;
 
-        public CompassContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            compassSvg = mCompassSvg.createContext();
+        public CompassContext(FrameContext frame) {
+            super(frame);
+            geoSensor = mGeoSensor.createContext(frame);
+            compassSvg = mCompassSvg.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new CompassContext(player, canvas);
+    /* Создание контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new CompassContext(frame);
     }
 
 }
@@ -181,29 +189,26 @@ public class CompassIndicator extends Indicator {
 
 ## Назначение
 
-`CompassIndicator` — компас, показывающий направление движения трека. SVG-картинка с body, кольцом, делениями и двусторонней стрелкой (north/south); поворачивается вокруг центра по bearing. Bearing считается из направления движения (delta lat/lon на текущей широте), **не из магнитного севера** — магнитное склонение не учитывается.
+`CompassIndicator` рисует круглую розу компаса, которая поворачивается по азимуту движения. Азимут вычисляется по GPS-данным; цвета корпуса, кольца и двух половин стрелки настраиваются.
 
 ## Как работает
 
-**Данные.** [`GeoSensorProperty`][javadoc-GeoSensorProperty] → [`GeoSensorAtom`][javadoc-GeoSensorAtom] на текущий момент. Bearing вычисляется через `Coordinates.bearing(latDelta, lonDelta, lat)` — функция из `com.velitask.units.coordinates`, учитывающая широту (на больших широтах градус долготы короче). Без атома bearing = 0 (стрелка смотрит вверх — на север).
+**Данные.** Через `GeoSensorProperty` запрашивается `GeoSensorAtom` (`ctx.geoSensor.queryAtom()`). Азимут считается как `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)` — по приращениям координат относительно предыдущей точки и по текущей широте. Если атома нет, азимут равен 0 (стрелка на север).
 
-**Настройки.** Пять свойств: источник geo и четыре [`ColorProperty`][javadoc-ColorProperty] для body / ring (deviding ticks) / needle-north / needle-south. Графика — один [`SvgProperty`][javadoc-SvgProperty] (`svg/compass.svg`) с пятью bind'ами (`.body`/`.ring`/`.tick`/`.needle-n`/`.needle-s`) — runtime подставит текущие цвета в атрибуты SVG.
+**Настройки.** Пять свойств в порядке `defineProperties()`:
 
-**Рисование.** Квадратный inscribed-размер (`min(width,height)`) с центрированием. SVG рендерится через `ctx.compassSvg.render(g, x, y, size, size, bearing)` — последний параметр это rotation в градусах. Сама SVG имеет статичные элементы (body, ring, ticks) и поворачивающуюся стрелку — вращение применяется ко всему SVG, поэтому ticks тоже поворачиваются (это намеренно для «смотри куда едешь» сценария).
+- `Geo` — `GeoSensorProperty`;
+- `bodyColor` — `ColorProperty`, по умолчанию `223344`;
+- `ringColor` — `ColorProperty`, по умолчанию белый;
+- `needleNorthColor` — `ColorProperty`, по умолчанию `CC3333`;
+- `needleSouthColor` — `ColorProperty`, по умолчанию `DDDDDD`.
+
+Все четыре цвета выведены в группу `PropertyGroup.APPEARANCE`. Скины: `dark` и `brass` — меняют все четыре цвета. `SvgProperty` с графикой компаса (`svg/compass.svg`) в `defineProperties()` не входит: он не сохраняется и не виден в панели. Его селекторы связывают свойства с SVG: `.body` (fill) ← `bodyColor`, `.ring` и `.tick` (stroke) ← `ringColor`, `.needle-n` (fill) ← `needleNorthColor`, `.needle-s` (fill) ← `needleSouthColor`.
+
+**Рисование.** Сторона квадрата `size = min(width, height)`; квадрат центрируется в слое. SVG рисуется методом `ctx.compassSvg.render(g, x, y, size, size, bearing)` с поворотом на азимут.
 
 ## Особенности и ограничения
 
-- **Bearing — track-bearing, не magnetic.** Если нужен магнитный север с компенсацией склонения — это отдельная фича, потребует дополнительного источника данных.
-- **Без `latDelta/lonDelta` (стационарный трек, точка)** bearing нестабильный. На low-speed GPS с шумом стрелка дёргается.
-- **SVG-bind применяется один раз** при `createContext()`, не каждый кадр. Если цвет меняется в runtime (например через скин) — нужен новый context. Это происходит автоматически, потому что render вызывается с фрешем context'ом.
-- **Скины меняют все 4 цвета сразу** — это тематические пресеты, не точечные настройки. Для тонкой настройки — править Color properties вручную.
-
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-GeoSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/GeoSensorAtom.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-SvgProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SvgProperty.html
-
-
-
-
-
+- **Без GPS-данных** индикатор всё равно рисуется, стрелка направлена на север.
+- **Азимут — по движению, а не по магнитному полю**: он вычисляется из приращений координат GPS, а не из датчика компаса.
+- **Слой не обязан быть квадратным**: компас всегда вписан в меньшую сторону и центрируется.

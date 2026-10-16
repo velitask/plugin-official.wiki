@@ -1,35 +1,45 @@
 # Speedometer
 
-[Back to list](User) | [JSON template](User-JSON-SpeedometerIndicator) | [Russian](RU-User-SpeedometerIndicator)
+[Back to list](User) | [JSON template](User-JSON-SpeedometerIndicator) | [Русский](RU-User-SpeedometerIndicator)
 
 ## What it does
 
-Shows current speed with a classic round gauge, needle, and numeric value.
+Shows speed on a round dial with a needle and a number in the center. The sector swept by the needle is filled with the "tail" color.
 
-## When to use
+## When to use it
 
-Useful for sports videos, rides, bike tracks, and any Mixel where speed matters.
+- For videos with a GPX track where you want a dashboard-style speed display.
+- When it is important to show speed visually, not only as a number.
+- For dark videos: there is a ready-made "Night" skin.
 
 ## Settings
 
 | Setting | What it does |
 |---|---|
-| Distance source | Reads speed from the distance sensor. |
-| Scale | Selects the gauge maximum: 40, 80, 160, or 320. |
-| Value font | Changes the size, style, and color of the speed number. |
-| Text template | Controls the number format in the center of the gauge. |
-| Scale color | Changes the color of scale ticks and numbers. |
-| Needle fill | Changes the needle fill color. |
-| Needle stroke | Changes the needle outline color. |
-| Tail color | Changes the color of the arc behind the needle. |
-| Background | Changes the color and transparency of the round background. |
-## Text Template Variables
+| Distance | Chooses the distance sensor the speed is taken from. |
+| Scale | The scale maximum: 40, 80, 160 or 320 km/h. The default is 160. |
+| Font | The name, style, size and color of the center number. The default is size 120, white. |
+| Text Template | The format of the center number. |
+| Scale color | The color of the scale ticks and numbers. |
+| Needle color | The needle fill. |
+| Needle stroke | The color of the needle outline and the center dot. |
+| Tail color | The color of the sector filled behind the needle. |
+| Background | The color of the circle under the scale and its transparency (80 by default). |
 
-The text template controls the number in the center of the speedometer. You can use the variable below in curly braces.
+The "Night" skin changes the number color, the background and its transparency, and the scale, needle, outline and tail colors to dark ones. The skin does not change the text template.
+
+## Text template variables
+
+The center number is always shown in kilometers per hour: this indicator has no choice of units.
 
 | Variable | Default format | What it shows |
 |---|---|---|
-| `{curr}` | `%.0f` | Current speed calculated from the distance sensor and shown on the gauge. |
+| `{curr}` | `%.0f` | The current speed in km/h. |
 
-The `float` skin changes `{curr}` to `%.1f`, so speed is shown with one decimal place.
+The default template is `{curr}`. The format `%.1f` shows one decimal place.
 
+## Tips
+
+- If the speed is above the scale maximum, the needle stops at the end of the scale, while the number shows the real value.
+- If there is no speed data in the frame, the needle stays at zero.
+- Pick the scale for your sport: 40 for running and walking, 80 for cycling, 160 and 320 for vehicles.

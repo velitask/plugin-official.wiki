@@ -1,14 +1,15 @@
 # EllipseIndicator
 
-[Up](Code) | [Previous](RectangleIndicator) | [Next](MillimetersChart) | [Русский](RU-EllipseIndicator)
+[Up](Code) | [Previous](RectangleIndicator) | [Next](LineIndicator) | [Русский](RU-EllipseIndicator)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [EllipseIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/EllipseIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [EllipseIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/EllipseIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -27,32 +28,31 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Decorative oval/circle with fill and border. The oval size is inscribed in
- * the rectangular layer (square → circle, rectangle → stretched oval).
- */
 public class EllipseIndicator extends Indicator {
 
+    /* Indicator name; the full layer name in JSON: com.velitask.plagin.official.ellipse. */
     public static final String NAME = "ellipse";
 
+    /* Prefix of the indicator localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Fill color. Default is semi-transparent black. */
+    /* Fill color including transparency (black by default, alpha 128). */
     private static final String FILL_COLOR = "fillColor";
     private final ColorProperty mFillColor = new ColorProperty(
-            new Color(0, 0, 0, 128), FILL_COLOR,
-            localized(KEY + "." + FILL_COLOR + ".title"));
+            new Color(0, 0, 0, 128),
+            FILL_COLOR,
+            localized(KEY + "." + FILL_COLOR + ".title")
+    );
 
-    /* Border color. */
+    /* Border color (white by default). */
     private static final String BORDER_COLOR = "borderColor";
     private final ColorProperty mBorderColor = new ColorProperty(
-            Color.WHITE, BORDER_COLOR,
-            localized(KEY + "." + BORDER_COLOR + ".title"));
+            Color.WHITE,
+            BORDER_COLOR,
+            localized(KEY + "." + BORDER_COLOR + ".title")
+    );
 
-    /*
-     * Border thickness 0..50, default 0. Separate BorderWidthProperty (not
-     * BorderProperty) — because the oval has no radius (it is round by itself).
-     */
+    /* Border thickness 0..50; for the ellipse the default is 0, that is, no border. */
     private final BorderWidthProperty mBorderWidth = new BorderWidthProperty() {
         {
             setRange(0, 50);
@@ -64,13 +64,28 @@ public class EllipseIndicator extends Indicator {
         }
     };
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Initial layout: top-left, 100/100 margins, size 200x200 (square → circle). */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Default maket: top left, layer 200 x 200. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -79,24 +94,21 @@ public class EllipseIndicator extends Indicator {
     }
 
     @Override
+    /* The order of the properties defines the order in the panel and in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mFillColor, mBorderColor, mBorderWidth};
     }
 
     @Override
+    /* The properties are shown in the "Appearance" group; the thickness is a spinner field. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mFillColor, PropertyGroup.APPEARANCE);
         config.set(mBorderColor, PropertyGroup.APPEARANCE);
-        /* SPINNER hint — thickness in the UI as a spin box, not a slider. */
         config.set(mBorderWidth, PropertyGroup.APPEARANCE, DisplayHint.SPINNER);
     }
 
-    /*
-     * Two built-in skins:
-     *   outline — transparent fill + white 3px border;
-     *   solidLight — semi-transparent white fill + black 2px border.
-     */
     @Override
+    /* The skins set the fill, the border color, and the border thickness. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("outline", localized(KEY + ".skin.outline"))
@@ -112,17 +124,16 @@ public class EllipseIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: fillOval fill + optional drawOval border.
-     * Same bw/2 offset / size - bw as in RectangleIndicator.
-     */
     @Override
+    /* Drawing a single frame. */
     public void render(IndicatorContext indicatorContext) {
         EllipseContext ctx = (EllipseContext) indicatorContext;
         Graphics2D g = ctx.graphics;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* Border thickness in pixels, taking the scale into account. */
         int bw = (int) (ctx.borderWidth.value * ctx.scale);
+        /* The border is drawn inside the layer: the ellipse is shifted and reduced by the line thickness. */
         int x = bw / 2, y = bw / 2;
         int w = Math.max(1, ctx.width - bw);
         int h = Math.max(1, ctx.height - bw);
@@ -130,6 +141,7 @@ public class EllipseIndicator extends Indicator {
         g.setColor(ctx.fillColor.value);
         g.fillOval(x, y, w, h);
 
+        /* The border is drawn only when the thickness is nonzero. */
         if (bw > 0) {
             g.setColor(ctx.borderColor.value);
             g.setStroke(new BasicStroke(bw));
@@ -137,23 +149,25 @@ public class EllipseIndicator extends Indicator {
         }
     }
 
+    /* Snapshot of the property values for one frame. */
     public class EllipseContext extends IndicatorContext {
 
         public final ColorProperty.ColorContext fillColor;
         public final ColorProperty.ColorContext borderColor;
         public final IntegerProperty.IntegerContext borderWidth;
 
-        public EllipseContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            fillColor = mFillColor.createContext();
-            borderColor = mBorderColor.createContext();
-            borderWidth = mBorderWidth.createContext();
+        public EllipseContext(FrameContext frame) {
+            super(frame);
+            fillColor = mFillColor.createContext(frame);
+            borderColor = mBorderColor.createContext(frame);
+            borderWidth = mBorderWidth.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new EllipseContext(player, canvas);
+    /* Creating the frame context. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new EllipseContext(frame);
     }
 
 }
@@ -161,27 +175,25 @@ public class EllipseIndicator extends Indicator {
 
 ## Purpose
 
-`EllipseIndicator` is a decorative oval inscribed in a rectangular layer. On a square layer it becomes a circle; on a rectangular layer it becomes a stretched oval. Useful as a marker / accent / background for single values.
+`EllipseIndicator` is a decorative shape: an ellipse (a circle for a square layer) with a fill and an optional border. It uses no data from sources.
 
 ## How it works
 
-**Data.** Sensors are not used.
+**Data.** Sensors and sources are not used; the indicator depends only on its own properties and the layer size.
 
-**Settings.** Three properties: fill [`ColorProperty`][javadoc-ColorProperty], border color [`ColorProperty`][javadoc-ColorProperty], and an anonymous [`BorderWidthProperty`][javadoc-BorderWidthProperty] (subclass of [`IntegerProperty`][javadoc-IntegerProperty], 0..50, default 0). There is no `BorderProperty` here (as in Rectangle/Video) — an oval has no concept of radius (it is round by nature), so only width is needed.
+**Settings.** Three properties in the order of `defineProperties()`:
 
-**Drawing.** Simple `g.fillOval(x, y, w, h)` for fill, optionally `g.drawOval` with stroke for the border. Same coordinate offsets as in `RectangleIndicator` (`bw/2` shift to compensate stroke).
+- `fillColor` — `ColorProperty`, default `(0, 0, 0, 128)`; the alpha channel is used when drawing;
+- `borderColor` — `ColorProperty`, white by default;
+- `borderWidth` — `BorderWidthProperty` (`IntegerSpinnerProperty`), range 0..50; the default value is overridden to 0 (in the base property it is 5).
 
-## Features and limitations
+All three are shown in the `PropertyGroup.APPEARANCE` group, and the thickness is a spinner field (`DisplayHint.SPINNER`). Skins: `outline` (fill `(0, 0, 0, 0)`, white border 3) and `solidLight` (fill `(255, 255, 255, 180)`, black border 2).
 
-- **Oval, not circle.** If the layer is rectangular, the oval is stretched to the proportions. To guarantee a circle, set equal width/height in Maket.
-- **No `radius`** unlike `Rectangle` — it is redundant for an oval.
-- **`SPINNER` hint** for thickness — it is more convenient for the user to choose an exact value than to drag a slider.
-- Minimum `Math.max(1, ...)` size for w/h — protection from degenerating into a point with a very thick/small border.
+**Drawing.** The border thickness is `bw = (int)(borderWidth × ctx.scale)`. The ellipse is fitted with an offset of `bw / 2`, and the `w × h` size is reduced by `bw`. First `fillOval` with the fill color, then, when `bw > 0`, `drawOval` with a line of width `bw` in the border color.
 
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-BorderWidthProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderWidthProperty.html
-[javadoc-IntegerProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/IntegerProperty.html
+## Notes and limitations
 
-
-
-
+- **The border is off by default** (`borderWidth = 0`), unlike the common "Border Width" property, whose default is 5.
+- **The alpha channel of `fillColor` works**: the fill transparency is set by the color itself, and there is no separate property (unlike the rectangle).
+- **The border is drawn inside the layer**, so the size of the ellipse together with the border does not exceed the layer.
+- The border is always solid; the ellipse has no line style setting.

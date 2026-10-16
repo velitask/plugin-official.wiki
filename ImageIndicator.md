@@ -1,19 +1,24 @@
 # ImageIndicator
 
-[Up](Code) | [Previous](GeoMapIndicator) | [Next](LineIndicator) | [Русский](RU-ImageIndicator)
+[Up](Code) | [Previous](AudioIndicator) | [Next](SliderIndicator) | [Русский](RU-ImageIndicator)
 
-## Full source code with brief explanations
+## Full source with short comments
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [ImageIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/ImageIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [ImageIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/ImageIndicator.java): production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
+import com.velitask.sdk.geom.FitGeometry;
+import com.velitask.sdk.geom.FitMode;
+import com.velitask.sdk.properties.BooleanProperty;
 import com.velitask.sdk.properties.BorderProperty;
 import com.velitask.sdk.properties.DisplayConfig;
+import com.velitask.sdk.properties.FitModeProperty;
 import com.velitask.sdk.properties.IProperty;
 import com.velitask.sdk.properties.ImageSourceProperty;
 import com.velitask.sdk.properties.PropertyGroup;
@@ -24,35 +29,37 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import org.abricos.core.state.Size;
 import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Static image overlay: takes a frame from the selected image source,
- * fits it inside the layer and, if needed, draws a border (straight or
- * rounded) over the edges.
- */
+/* Image overlay: a still image from a project source, with a border. */
 public class ImageIndicator extends Indicator {
 
-    /* Stable indicator name for saved projects, templates, and localization. */
+    /* Stable indicator name. */
     public static final String NAME = "image";
 
-    /* Base localization key for title, description, tags, and skin. */
+    /* Prefix of the indicator's localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Image source. The frame is static and does not depend on player time. */
+    /* Adaptive source: off by default (false). */
+    private final BooleanProperty mAdaptive
+            = new BooleanProperty(false, "adaptive", localized(KEY + ".adaptive.title"));
+
+    /* The selected image source; not saved in a template. */
     private final ImageSourceProperty mImage = new ImageSourceProperty();
 
-    /* Border: color, thickness, line style, and corner radius. */
+    /* Border: color, thickness, line style, pattern, corner radius. */
     private final BorderProperty mBorder = new BorderProperty();
 
-    /* Access to the image property for runtime and UI. */
+    /* Mode of fitting the picture into the layer; COVER by default. */
+    private final FitModeProperty mFit = new FitModeProperty();
+
     public ImageSourceProperty getImage() {
         return mImage;
     }
 
-    /* Access to the border property for runtime and UI. */
     public BorderProperty getBorder() {
         return mBorder;
     }
@@ -77,10 +84,8 @@ public class ImageIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Initial layout: bottom-right, 50 px margin from bottom and right, 480 x 270 layer.
-     */
     @Override
+    /* Default placement: bottom-right corner, a margin of 50 on the right and at the bottom, size 480x270. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -88,30 +93,22 @@ public class ImageIndicator extends Indicator {
         maket.setLayerSize(480d, 270d);
     }
 
-    /*
-     * Registers properties in UI order: image source, border.
-     */
     @Override
+    /* Property order = order in JSON and in the settings panel. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
-            mImage, mBorder
+            mImage, mAdaptive, mFit, mBorder
         };
     }
 
-    /*
-     * In the property panel, the border belongs to appearance.
-     */
     @Override
+    /* The border goes to the "Appearance" group; the rest stays in the main group. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mBorder, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Two skins change only the border parameters:
-     * framed — white straight border, thickness 4, no rounding;
-     * rounded — no border, corner radius 30.
-     */
     @Override
+    /* Two skins change only the border: "Framed" (white, 4, no rounding) and "Rounded" (no line, radius 30). */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("framed", localized(KEY + ".skin.framed"))
@@ -127,46 +124,51 @@ public class ImageIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render fits the frame inside the layer accounting for border thickness, with a
-     * non-zero radius clips the image by a rounded rectangle and strokes the outline.
-     */
     @Override
+    /* Drawing: geometry calculation, getting the picture at the needed size, clipping by the border, outline. */
     public void render(IndicatorContext indicatorContext) {
         ImageContext ctx = (ImageContext) indicatorContext;
+        /* In adaptive mode with no suitable image at the current time, nothing is drawn. */
+        if (ctx.adaptive && ctx.image.sourceId == 0) {
+            return;
+        }
         Graphics2D g = ctx.graphics;
 
-        /* Thickness and radius are scaled to the current frame size. */
+        /* The border thickness and radius are scaled together with the layer. */
         int bw = (int) (ctx.border.thickness * ctx.scale);
         int cr = (int) (ctx.border.radius * ctx.scale);
-        /* Inner area — layer minus space for the border, at least 1 px. */
         int innerW = Math.max(1, ctx.width - bw);
         int innerH = Math.max(1, ctx.height - bw);
 
-        /*
-         * Player time is converted to source raw-time. The image is static,
-         * so rawTime does not affect the result, but the frame is requested at
-         * the needed size innerW x innerH.
-         */
-        long rawTime = mImage.convertToRawTime(ctx.player.time);
-        BufferedImage frame = ctx.image.frameAt(rawTime, innerW, innerH);
+        Size nat = ctx.image.imageSize();
+        int nw = nat != null ? nat.getWidthInt() : innerW;
+        int nh = nat != null ? nat.getHeightInt() : innerH;
+        /* d = {x, y, width, height} of the picture inside the inner area; the native size is taken from the metadata. */
+        int[] d = FitGeometry.fit(ctx.fit, nw, nh, innerW, innerH);
+
+        long rawTime = ctx.image.convertToRawTime(ctx.player.time);
+        /* The picture is static: time does not affect the result, and the frame is cached by size. */
+        BufferedImage frame = ctx.image.frameAt(rawTime, d[2], d[3]);
         if (frame == null) {
             return;
         }
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
-        /* With rounding a clip by RoundRectangle is set temporarily, then restored. */
+        int x = bw / 2;
+        int y = bw / 2;
+        /* The picture is drawn inside a clip region (rounded when the radius is > 0). */
         Shape originalClip = g.getClip();
         if (cr > 0) {
-            g.setClip(new RoundRectangle2D.Float(
-                    bw / 2f, bw / 2f, innerW, innerH, cr, cr)
-            );
+            g.setClip(new RoundRectangle2D.Float(x, y, innerW, innerH, cr, cr));
+        } else {
+            g.setClip(x, y, innerW, innerH);
         }
-        g.drawImage(frame, bw / 2, bw / 2, innerW, innerH, null);
+        g.drawImage(frame, x + d[0], y + d[1], d[2], d[3], null);
         g.setClip(originalClip);
 
-        /* The border is drawn only at non-zero thickness, straight or rounded. */
+        /* The border is drawn on top only with a non-zero thickness; the line style and pattern are not used here. */
         if (bw > 0) {
             g.setColor(ctx.border.color);
             g.setStroke(new BasicStroke(bw));
@@ -178,47 +180,63 @@ public class ImageIndicator extends Indicator {
         }
     }
 
-    /* Context fixes property snapshots for a specific frame. */
+    /* Snapshot of the property values for a frame: border, source, fit mode, adaptivity. */
     public class ImageContext extends IndicatorContext {
 
         public final BorderProperty.BorderContext border;
         public final ImageSourceProperty.ImageSourceContext image;
+        final FitMode fit;
+        final boolean adaptive;
 
-        public ImageContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            border = mBorder.createContext();
-            image = mImage.createContext();
+        public ImageContext(FrameContext frame) {
+            super(frame);
+            adaptive = mAdaptive.get(frame);
+            /* The adaptive mode is passed to the source property before the source context is created. */
+            mImage.setAdaptive(adaptive);
+            fit = mFit.get(frame);
+            border = mBorder.createContext(frame);
+            image = mImage.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new ImageContext(player, canvas);
+    /* The context is created from the FrameContext of the current frame. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new ImageContext(frame);
     }
 }
 ```
 
 ## Purpose
 
-`ImageIndicator` is a static image overlay indicator. It takes a frame from the selected project image source, fits it into the layer, and optionally strokes it with a border. The main use case is overlaying a logo, photo, or arbitrary picture on top of a Mixel, similar to `VideoIndicator` but without time dependency.
+`ImageIndicator` overlays a still image (a logo, a photo, a picture caption) from the project sources on the video. The image can be fitted in different ways, outlined with a border, and given rounded corners. The default placement is the bottom-right corner, 480×270, with a margin of 50 on the right and at the bottom. The indicator has no sound.
 
 ## How it works
 
-**Data.** Through [`ImageSourceProperty`][javadoc-ImageSourceProperty], the indicator gets a `BufferedImage` via the `frameAt(rawTime, w, h)` method. Player time is converted to source raw-time through `convertToRawTime`, but the image is static: the same frame is returned for the entire source duration, and `rawTime` is accepted only for symmetry with video access. The frame is requested directly at the target inner area size, so scaling is done by the source itself with caching.
+**Data.** `ImageSourceProperty` creates an `ImageSourceContext`: from it come `sourceId`, the native size of the picture `imageSize()`, and the scaled image `frameAt(rawTime, w, h)`. The picture is static: `rawTime` is accepted for symmetry with video and does not affect the result, and the scaled images are cached by the property by size.
 
-**Settings.** Two properties: image source ([`ImageSourceProperty`][javadoc-ImageSourceProperty]) and border ([`BorderProperty`][javadoc-BorderProperty]). `BorderProperty` extends [`LineProperty`][javadoc-LineProperty] (color, thickness, line style, dash pattern) and adds [`CornerRadiusProperty`][javadoc-CornerRadiusProperty] — the corner radius. The source is structural and does not participate in skin/template; the border belongs to appearance.
+**Settings.** Four properties in the order of `defineProperties()`:
 
-**Drawing.** Border thickness `bw` and radius `cr` are scaled by `ctx.scale`. The inner area is computed as the layer size minus `bw` (at least 1 px). The frame is requested at `innerW x innerH`; when `cr > 0` the image is clipped by a `RoundRectangle2D`, then drawn via `drawImage`. If `bw > 0`, the outline is stroked with `drawRoundRect` or `drawRect` in the border color with antialiasing enabled.
+- `imageSource` (`ImageSourceProperty`) - the choice of the image source.
+- `adaptive` (`BooleanProperty`, `false`) - when `true`, the source is picked automatically: from the image sources of the project, the one whose interval contains the current time is chosen (if there are several, the one that started later). If there is no suitable one, the indicator draws nothing.
+- `fit` (`FitModeProperty`, `COVER`) - the fit mode: `COVER`, `CONTAIN`, `FILL`, `NONE`; the geometry is calculated by `FitGeometry.fit`.
+- `border` (`BorderProperty`) - the border; in the `PropertyGroup.APPEARANCE` group.
+
+The two skins ("framed" and "rounded") override only the border color, thickness, and radius; there are no text templates.
+
+**Rendering.**
+
+1. If the mode is adaptive and no source is found, exit.
+2. The border thickness and radius are multiplied by `ctx.scale`; the inner area is the layer minus the border thickness.
+3. `FitGeometry.fit` calculates the position and size of the picture from its native size (if there is no metadata, the size is taken equal to the inner area).
+4. A picture of the needed size is requested; `null` means exit without drawing.
+5. Anti-aliasing and bilinear interpolation are turned on; a clip region is set (rounded when the radius is > 0), the picture is drawn into it, and then the region is restored.
+6. When the border thickness is > 0, an outline in the border color is drawn on top.
 
 ## Features and limitations
 
-- If the image source is not selected or empty, `frameAt` returns `null` and the indicator draws nothing.
-- The image is static: player time does not affect the shown frame, seeking does not change the picture.
-- Thickness and radius are set in base-frame coordinates and scaled to the actual layer size through `ctx.scale`.
-- The border is drawn over the image edges: half its thickness goes outward relative to the inner area.
-- Skin `framed` gives a white straight border of thickness 4 without rounding, skin `rounded` — rounding 30 without a border; the user can override both parameters manually.
-
-[javadoc-ImageSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ImageSourceProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-CornerRadiusProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/CornerRadiusProperty.html
+- The code almost repeats `VideoIndicator` without sound, time, and the preview mode: the image is the same throughout the source.
+- A template does not store the source: after a template is applied, the source is chosen again (or picked in adaptive mode).
+- The border's `style` and `dashPattern` are available in the settings but are not used when drawing: the outline is always solid.
+- The `NONE` mode draws the picture at its native size in the center; everything that goes beyond the layer is clipped.
+- The save format is described in [ImageIndicator JSON](ImageIndicator-JSON); the user pages are [Image](User-ImageIndicator) and [Image JSON](User-JSON-ImageIndicator).

@@ -1,6 +1,6 @@
 # SpeedChartIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-SlopeSpeedIndicator) | [Следующий](RU-SlopeChartIndicator) | [English](SpeedChartIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-SlopeChartIndicator) | [Следующий](RU-SlopeTextIndicator) | [English](SpeedChartIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -10,6 +10,7 @@
 package com.velitask.plugin.official;
 
 import com.velitask.plugin.official.charts.MillimetersChart;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -39,24 +40,22 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 
-/*
- * График скорости вдоль дистанции: окно вокруг текущей позиции,
- * заливка под графиком (цвет интерполируется от низкой до высокой скорости),
- * линия графика, средняя скорость пунктиром, текущая позиция кольцом-маркером.
- */
+/* Индикатор «Скорость График»: график скорости вокруг текущей позиции с градиентной заливкой, средней скоростью и маркером. */
 public class SpeedChartIndicator extends Indicator {
 
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "speedChart";
 
+    /* Префикс ключей локализации: Plugin.Indicator.speedChart. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Источник скорости и дистанции (одно и то же — DistanceSensorProperty). */
+    /* Датчик дистанции (JSON "Distance"): из атомов берутся дистанция и скорость. */
     private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
 
     {
         /*
-         * Range-query: атомы в окне distance ∈ [minDistance, maxDistance].
-         * Cache: none — окно скользит за временем, кешировать бессмысленно.
+         * Запрос "speedRange": атомы, пересекающие диапазон дистанций [minDistance, maxDistance),
+         * в порядке времени. Без кэша.
          */
         mDistance.query("speedRange")
                 .where("(distance + distanceDelta) >= {minDistance} "
@@ -67,8 +66,8 @@ public class SpeedChartIndicator extends Indicator {
                 .buildList();
 
         /*
-         * Aggregate: средняя скорость по всему треку. Кешируется один раз
-         * (ONCE_CACHE_RULE) — для этого sensor значение не меняется.
+         * Агрегат "avgSpeed": средняя ненулевая скорость по всему сенсору.
+         * Результат кэшируется один раз по ключу "avg".
          */
         mDistance.aggregate("avgSpeed")
                 .select("AVG(speed) AS avgSpeed")
@@ -78,12 +77,12 @@ public class SpeedChartIndicator extends Indicator {
                 .build();
     }
 
-    /* Геозум определяет масштаб по X (mm/pixel — через MillimetersChart). */
+    /* Горизонтальный масштаб (JSON "geoZoom"): уровень карты 8..19, по умолчанию 14. */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
     /*
-     * Множитель высоты графика, 1..20. Anonymous IntegerProperty с диапазоном
-     * и отключённым skinnable (масштаб не зависит от темы).
+     * Вертикальный масштаб скорости (JSON "SpeedScale"): 1..20, по умолчанию 1.
+     * В скины не входит.
      */
     private final IntegerProperty mSpeedScale = new IntegerProperty() {
         {
@@ -91,39 +90,74 @@ public class SpeedChartIndicator extends Indicator {
             setSkinnable(false);
         }
 
-        @Override public String getName() { return "SpeedScale"; }
-        @Override public Integer getDefault() { return 1; }
-        @Override public String getTitle() { return localized(KEY + ".speedScale.title"); }
+        @Override
+        public String getName() {
+            return "SpeedScale";
+        }
+
+        @Override
+        public Integer getDefault() {
+            return 1;
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".speedScale.title");
+        }
     };
 
-    /* Стиль линии графика (цвет, толщина). */
+    /* Линия графика (JSON "line"): используются цвет и толщина; тип линии и паттерн штриха в рисовании не участвуют. */
     private final LineProperty mLine = new LineProperty();
 
-    /* Цвет заливки на низкой скорости. */
+    /* JSON-имя свойства «Заливка (мин)». */
     private static final String FILL_COLOR_LOW = "fillColorLow";
+    /* Цвет заливки при малой скорости (по умолчанию зелёный, альфа 60). */
     private final ColorProperty mFillColorLow = new ColorProperty(
-            new Color(0, 200, 0, 60), FILL_COLOR_LOW,
-            localized(KEY + "." + FILL_COLOR_LOW + ".title"));
+            new Color(0, 200, 0, 60),
+            FILL_COLOR_LOW,
+            localized(KEY + "." + FILL_COLOR_LOW + ".title")
+    );
 
-    /* Цвет заливки на высокой скорости. */
+    /* JSON-имя свойства «Заливка (макс)». */
     private static final String FILL_COLOR_HIGH = "fillColorHigh";
+    /* Цвет заливки при максимальной скорости окна (по умолчанию красный, альфа 60). */
     private final ColorProperty mFillColorHigh = new ColorProperty(
-            new Color(200, 0, 0, 60), FILL_COLOR_HIGH,
-            localized(KEY + "." + FILL_COLOR_HIGH + ".title"));
+            new Color(200, 0, 0, 60),
+            FILL_COLOR_HIGH,
+            localized(KEY + "." + FILL_COLOR_HIGH + ".title")
+    );
 
-    /* Цвет пунктирной линии средней скорости. */
+    /* JSON-имя свойства «Цвет средней скорости». */
     private static final String AVG_COLOR = "avgColor";
+    /* Цвет пунктирной линии средней скорости (по умолчанию жёлтый, альфа 180). */
     private final ColorProperty mAvgColor = new ColorProperty(
-            new Color(255, 255, 0, 180), AVG_COLOR,
-            localized(KEY + "." + AVG_COLOR + ".title"));
+            new Color(255, 255, 0, 180),
+            AVG_COLOR,
+            localized(KEY + "." + AVG_COLOR + ".title")
+    );
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: низ-слева, отступ 100/100, размер 600 x 300. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: слой 600x300 у левого нижнего угла, отступы слева 100 и снизу 100. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -132,17 +166,20 @@ public class SpeedChartIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств совпадает с порядком в панели настроек и в JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
-            mDistance, mGeoZoom, mSpeedScale, mLine,
+            mDistance,
+            mGeoZoom, mSpeedScale,
+            mLine,
             mFillColorLow, mFillColorHigh, mAvgColor
         };
     }
 
     @Override
+    /* Все настройки внешнего вида в группе «Внешний вид»; масштаб скорости - ползунком. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mGeoZoom, PropertyGroup.APPEARANCE);
-        /* SLIDER hint — UI рендерит speedScale как ползунок 1..20, не spinner. */
         config.set(mSpeedScale, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
         config.set(mLine, PropertyGroup.APPEARANCE);
         config.set(mFillColorLow, PropertyGroup.APPEARANCE);
@@ -150,8 +187,8 @@ public class SpeedChartIndicator extends Indicator {
         config.set(mAvgColor, PropertyGroup.APPEARANCE);
     }
 
-    /* Один скин "neon": зелёная неоновая линия, светящиеся заливка и avg. */
     @Override
+    /* Скин "neon" («Неоновый зелёный»): зелёная линия толщиной 4 и зелёные заливки. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("neon", localized(KEY + ".skin.neon"))
@@ -165,37 +202,41 @@ public class SpeedChartIndicator extends Indicator {
     }
 
     /*
-     * Once-cache rule: кешируется одно значение (ключ "avg") навсегда —
-     * до явной инвалидации. Подходит для агрегатов по всему треку.
+     * Правило кэша «один раз»: результат агрегата хранится под ключом "avg"
+     * и отдаётся при любых параметрах запроса.
      */
     private static final DataCacheRule ONCE_CACHE_RULE = new DataCacheRule() {
-        @Override public boolean isCached(DataParams p, DataCacheStorage c) { return c.has("avg"); }
-        @Override public Object getFromCache(DataParams p, DataCacheStorage c) { return c.get("avg"); }
-        @Override public void store(DataParams p, Object data, DataCacheStorage c) { c.put("avg", data); }
+        @Override
+        public boolean isCached(DataParams params, DataCacheStorage cache) {
+            return cache.has("avg");
+        }
+
+        @Override
+        public Object getFromCache(DataParams params, DataCacheStorage cache) {
+            return cache.get("avg");
+        }
+
+        @Override
+        public void store(DataParams params, Object data, DataCacheStorage cache) {
+            cache.put("avg", data);
+        }
     };
 
-    /*
-     * Render: четыре слоя — заливка под кривой, сама линия, пунктир средней,
-     * круглый маркер текущей позиции в центре.
-     */
     @Override
+    /* Рисование одного кадра: окно графика, масштаб по вертикали, заливка, линия, средняя скорость, маркер. */
     public void render(IndicatorContext indicatorContext) {
         SpeedChartContext ctx = (SpeedChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        long rawTime = mDistance.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mDistance.clampToSensorRange(rawTime);
-        }
-        DistanceSensorAtom currAtom = mDistance.queryAtom(rawTime);
+        /* Атом дистанции на текущий момент. Нет данных - ничего не рисуем. */
+        DistanceSensorAtom currAtom = ctx.distance.queryAtom();
         if (currAtom == null) {
             return;
         }
 
         /*
-         * Окно отображения: центр = текущая дистанция, ширина по mGeoZoom.
-         * MillimetersChart переводит миллиметры в пиксели по выбранному zoom
-         * на широте экватора (LAT_EQUATOR — упрощение для chart-сценария).
+         * Окно графика по горизонтали: центр - дистанция текущей точки, масштаб X - по geoZoom.
+         * По вертикали масштаб считается отдельно (yScale), поэтому центр и масштаб Y здесь не используются.
          */
         MillimetersChart chart = new MillimetersChart(
                 ctx.width, ctx.height,
@@ -204,23 +245,24 @@ public class SpeedChartIndicator extends Indicator {
                 1, 1
         );
 
-        /* Расширяем диапазон на 50px — чтобы график не обрезался по краям. */
+        /* Запас в 50 пикселей с каждой стороны окна. */
         long margin = chart.getMmPerPixel() * 50;
         long minDist = chart.getMinMmX() - margin;
         long maxDist = chart.getMaxMmX() + margin;
 
-        /* Range-query через зарегистрированный manager "speedRange". */
+        /* Параметры запроса: сенсор и границы диапазона дистанций. */
         DataParams rangeParams = DataParams
-                .of("sensorId", mDistance.getSensorId())
+                .of("sensorId", ctx.distance.sensorId)
                 .set("minDistance", minDist)
                 .set("maxDistance", maxDist);
 
-        List<DistanceSensorAtom> atoms = mDistance.queryList("speedRange", rangeParams);
+        /* Атомы дистанции в окне. */
+        List<DistanceSensorAtom> atoms = ctx.distance.queryList("speedRange", rangeParams);
         if (atoms == null || atoms.isEmpty()) {
             return;
         }
 
-        /* maxSpeed нужен для нормализации Y-оси и для интерполяции цвета заливки. */
+        /* Максимальная скорость среди атомов окна (начало или конец атома). Нулевая - рисовать нечего. */
         int maxSpeed = 0;
         for (DistanceSensorAtom atom : atoms) {
             int s = Math.max(atom.speed, atom.speed + atom.speedDelta);
@@ -232,27 +274,32 @@ public class SpeedChartIndicator extends Indicator {
             return;
         }
 
-        /* yScale: пиксели на единицу скорости. *1.1 даёт 10% воздуха сверху. */
+        /*
+         * Пикселей на единицу скорости: максимум окна занимает высоту слоя / 1,1 (запас 10%),
+         * умноженную на «Масштаб скорости».
+         */
         double yScale = (double) ctx.height * ctx.speedScale.value / (maxSpeed * 1.1);
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* Заливка под графиком. */
         renderFill(g, chart, atoms, maxSpeed, yScale, ctx);
+        /* Линия скорости. */
         renderLine(g, chart, atoms, yScale, ctx);
+        /* Пунктирная линия средней скорости. */
         renderAvgLine(g, chart, yScale, ctx);
+        /* Маркер текущей скорости по центру слоя. */
         renderMarker(g, chart, currAtom, yScale, ctx);
     }
 
-    /* Скорость → пиксельная Y-координата (snapped к высоте слоя). */
+    /* Скорость в координату Y: ноль - низ слоя, больше скорость - выше. */
     private int speedToPixelY(int speed, double yScale, int height) {
         return height - (int) (speed * yScale);
     }
 
     /*
-     * Заливка под графиком трапециями. Между точками шире MIN_PX_BETWEEN_POINTS
-     * рисуется одна трапеция; цвет интерполируется между fillColorLow и
-     * fillColorHigh пропорционально средней скорости в этом сегменте.
-     * Группировка соседних точек уменьшает количество полигонов на плотных треках.
+     * Заливка трапециями между точками; цвет - линейная смесь «мин» и «макс»
+     * по отношению средней скорости участка к максимуму окна.
      */
     private void renderFill(Graphics2D g, MillimetersChart chart,
             List<DistanceSensorAtom> atoms, int maxSpeed,
@@ -271,7 +318,6 @@ public class SpeedChartIndicator extends Indicator {
             int speedCount = 1;
 
             boolean found = false;
-            /* Ищем «следующую» точку, сдвинутую минимум на MIN_PX_BETWEEN_POINTS. */
             for (int j = i + 1; j < atoms.size(); j++) {
                 DistanceSensorAtom next = atoms.get(j);
                 x2 = chart.convertMmToPxX(next.getNextDistance());
@@ -299,10 +345,11 @@ public class SpeedChartIndicator extends Indicator {
                 speedCount++;
             }
             if (!found) {
-                /* Hatch path: рисуем последний opended сегмент. */
                 x2 = chart.convertMmToPxX(atom.getNextDistance());
                 y2 = speedToPixelY(atom.getNextSpeed(), yScale, height);
-                if (x2 - x1 < 1) continue;
+                if (x2 - x1 < 1) {
+                    continue;
+                }
 
                 double ratio = (double) (atom.speed + atom.getNextSpeed()) / 2.0 / maxSpeed;
                 ratio = Math.max(0, Math.min(1, ratio));
@@ -319,10 +366,10 @@ public class SpeedChartIndicator extends Indicator {
         }
     }
 
-    /* Минимальное расстояние в пикселях между двумя соседними точками графика. */
+    /* Минимальный шаг по X (в пикселях) для объединения близких точек. */
     private static final int MIN_PX_BETWEEN_POINTS = 2;
 
-    /* Линия графика поверх заливки — ROUND-stroke по той же логике группировки. */
+    /* Линия: близкие по X атомы объединяются в один отрезок. */
     private void renderLine(Graphics2D g, MillimetersChart chart,
             List<DistanceSensorAtom> atoms,
             double yScale, SpeedChartContext ctx) {
@@ -334,6 +381,7 @@ public class SpeedChartIndicator extends Indicator {
         int x1, y1, x2, y2;
         for (int i = 0; i < atoms.size(); i++) {
             DistanceSensorAtom atom = atoms.get(i);
+
             x1 = chart.convertMmToPxX(atom.distance);
             y1 = speedToPixelY(atom.speed, yScale, height);
 
@@ -357,17 +405,26 @@ public class SpeedChartIndicator extends Indicator {
         }
     }
 
-    /* Горизонтальный пунктир средней скорости по всему треку. Пропускается, если avg = 0. */
+    /*
+     * Средняя скорость по всему сенсору (агрегат "avgSpeed"); нулевая или отсутствующая - не рисуется.
+     * Линия фиксированной толщины 2 с пунктиром 10/8.
+     */
     private void renderAvgLine(Graphics2D g, MillimetersChart chart,
             double yScale, SpeedChartContext ctx) {
-        DataParams avgParams = DataParams.of("sensorId", mDistance.getSensorId());
-        SensorData avgData = mDistance.queryItem("avgSpeed", avgParams);
-        if (avgData == null || !avgData.has("avgSpeed")) return;
+        DataParams avgParams = DataParams.of("sensorId", ctx.distance.sensorId);
+        SensorData avgData = ctx.distance.queryItem("avgSpeed", avgParams);
+        if (avgData == null || !avgData.has("avgSpeed")) {
+            return;
+        }
 
         Object avgValue = avgData.get("avgSpeed");
-        if (avgValue == null) return;
+        if (avgValue == null) {
+            return;
+        }
         int avgSpeed = ((Number) avgValue).intValue();
-        if (avgSpeed <= 0) return;
+        if (avgSpeed <= 0) {
+            return;
+        }
 
         int y = speedToPixelY(avgSpeed, yScale, ctx.height);
 
@@ -380,10 +437,7 @@ public class SpeedChartIndicator extends Indicator {
         g.drawLine(0, y, ctx.width, y);
     }
 
-    /*
-     * Маркер текущей позиции — кольцо в центре графика.
-     * AlphaComposite.Clear «вырезает» внутренний круг, давая эффект кольца.
-     */
+    /* Маркер - кольцо: по X в центре слоя, по Y на текущей скорости; внутренний круг вырезается в прозрачность. */
     private void renderMarker(Graphics2D g, MillimetersChart chart,
             DistanceSensorAtom currAtom,
             double yScale, SpeedChartContext ctx) {
@@ -402,7 +456,7 @@ public class SpeedChartIndicator extends Indicator {
         g.setComposite(AlphaComposite.SrcOver);
     }
 
-    /* Линейная интерполяция между двумя цветами по t ∈ [0,1] (включая alpha). */
+    /* Покомпонентная линейная смесь двух цветов (включая альфа-канал). */
     private static Color lerpColor(Color a, Color b, double t) {
         return new Color(
                 (int) (a.getRed() + (b.getRed() - a.getRed()) * t),
@@ -412,9 +466,10 @@ public class SpeedChartIndicator extends Indicator {
         );
     }
 
-    /* Контекст с снимками всех свойств. */
+    /* Значения свойств на текущий кадр. Создаётся в createContext(frame). */
     public class SpeedChartContext extends IndicatorContext {
 
+        public final DistanceSensorProperty.SensorContext distance;
         public final IntegerProperty.IntegerContext geoZoom;
         public final IntegerProperty.IntegerContext speedScale;
         public final LineProperty.LineContext line;
@@ -422,52 +477,75 @@ public class SpeedChartIndicator extends Indicator {
         public final ColorProperty.ColorContext fillColorHigh;
         public final ColorProperty.ColorContext avgColor;
 
-        public SpeedChartContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            geoZoom = mGeoZoom.createContext();
-            speedScale = mSpeedScale.createContext();
-            line = mLine.createContext();
-            fillColorLow = mFillColorLow.createContext();
-            fillColorHigh = mFillColorHigh.createContext();
-            avgColor = mAvgColor.createContext();
+        public SpeedChartContext(FrameContext frame) {
+            super(frame);
+            distance = mDistance.createContext(frame);
+            geoZoom = mGeoZoom.createContext(frame);
+            speedScale = mSpeedScale.createContext(frame);
+            line = mLine.createContext(frame);
+            fillColorLow = mFillColorLow.createContext(frame);
+            fillColorHigh = mFillColorHigh.createContext(frame);
+            avgColor = mAvgColor.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new SpeedChartContext(player, canvas);
+    /* Фабрика контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new SpeedChartContext(frame);
     }
 }
 ```
 
+Формат сохранения индикатора описан на странице [SpeedChartIndicator JSON](RU-SpeedChartIndicator-JSON). Руководство для пользователя: [Скорость График](RU-User-SpeedChartIndicator).
+
 ## Назначение
 
-`SpeedChartIndicator` — график скорости вдоль дистанции. Показывает «окно» вокруг текущей позиции (ширина задаётся geoZoom): сама кривая скорости, заливка под ней с интерполированным цветом (зелёный → красный по уровню скорости), горизонтальный пунктир средней скорости трека и круглый маркер «вы здесь» в центре. Заточено под обзорный мониторинг — видно где ускорение, где торможение, как текущая скорость соотносится со средней.
+`SpeedChartIndicator` (имя в JSON `speedChart`, название в интерфейсе «Скорость График») рисует график скорости вдоль трека вокруг текущей позиции: линию скорости, заливку под ней с плавным переходом цвета от «мин» к «макс», пунктирную линию средней скорости и кольцевой маркер текущей скорости в центре слоя.
 
 ## Как работает
 
-**Данные.** [`DistanceSensorProperty`][javadoc-DistanceSensorProperty] с двумя кастомными query-manager'ами: `"speedRange"` — атомы в окне `distance ∈ [minDistance, maxDistance]` (без кеша — окно скользит), `"avgSpeed"` — `AVG(speed) WHERE speed > 0` по всему треку (cached once-forever, агрегат по треку не меняется). Текущий атом для маркера через стандартный `queryAtom(rawTime)`.
+### Данные
 
-**Настройки.** Семь свойств: источник, [`GeoZoomProperty`][javadoc-GeoZoomProperty] (масштаб X через [`MillimetersChart`](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/charts/MillimetersChart.java) — конвертер mm↔px на широте экватора), [`IntegerProperty`][javadoc-IntegerProperty] `speedScale` (множитель Y, 1..20, рендерится как [`SLIDER`][javadoc-DisplayHint] hint), [`LineProperty`][javadoc-LineProperty] (цвет+толщина кривой), три [`ColorProperty`][javadoc-ColorProperty] (заливка низкая, заливка высокая, цвет средней).
+- Единственный датчик — `DistanceSensorProperty` (JSON-ключ `Distance`, в интерфейсе «Дистанция»). Атом `DistanceSensorAtom` несёт накопленную дистанцию `distance` в миллиметрах и скорость `speed` в мм/ч с приращениями `speedDelta` и `distanceDelta`.
+- Текущий атом берётся без аргументов: `ctx.distance.queryAtom()` (по времени кадра, интерполированный). Сенсор — `ctx.distance.sensorId`.
+- Менеджер `speedRange` возвращает атомы, пересекающие диапазон дистанций `[minDistance, maxDistance)`, в порядке `timeRaw`, без кэша.
+- Агрегат `avgSpeed` — `AVG(speed)` по ненулевым скоростям всего сенсора. Правило кэша `ONCE_CACHE_RULE` сохраняет результат под ключом `avg` и отдаёт его при любых параметрах запроса, то есть считает один раз.
+- Абсолютные единицы скорости на графике не показываются: важны только соотношения значений.
 
-**Рисование.** Окно вокруг текущей дистанции, range-query даёт массив атомов, считается `maxSpeed` для Y-нормализации (`yScale = height × speedScale / (maxSpeed × 1.1)` — 10% запас сверху). Четыре слоя в порядке: (1) **заливка** трапециями, цвет интерполируется `lerpColor(low, high, mean/max)` — точки группируются по `MIN_PX_BETWEEN_POINTS=2` чтобы не рисовать тысячи микро-полигонов на плотных треках; (2) **линия** графика — `BasicStroke` ROUND, та же group-логика; (3) **пунктир средней** — горизонтальная линия через всю ширину; (4) **маркер позиции** — кольцо в центре, внутренний круг «вырезается» через `AlphaComposite.Clear`.
+### Настройки
+
+| JSON-ключ | Тип SDK | По умолчанию | Диапазон | Роль |
+|---|---|---|---|---|
+| `Distance` | `DistanceSensorProperty` | не выбран | — | Источник и сенсор дистанции и скорости. |
+| `geoZoom` | `GeoZoomProperty` | 14 | 8..19 | Горизонтальный масштаб: сколько миллиметров дистанции приходится на пиксель. |
+| `SpeedScale` | `IntegerProperty` | 1 | 1..20 | Растяжение графика по вертикали. |
+| `line` | `LineProperty` | белая, толщина 1, сплошная | толщина 0..50 | Линия скорости и маркер; используются только цвет и толщина. |
+| `fillColorLow` | `ColorProperty` | 0, 200, 0, 60 | 0..255 по каналам | Цвет заливки при малой скорости. |
+| `fillColorHigh` | `ColorProperty` | 200, 0, 0, 60 | 0..255 по каналам | Цвет заливки при максимальной скорости окна. |
+| `avgColor` | `ColorProperty` | 255, 255, 0, 180 | 0..255 по каналам | Цвет линии средней скорости. |
+
+`geoZoom` и `SpeedScale` объявлены нескиннируемыми. Скин `neon` («Неоновый зелёный») задаёт линию (0, 255, 100) толщиной 4, `fillColorLow` (0, 100, 0, 40), `fillColorHigh` (0, 255, 0, 80) и `avgColor` (0, 200, 200, 150).
+
+### Рисование
+
+1. Атом текущего момента не найден — кадр остаётся пустым.
+2. Строится `MillimetersChart` с центром по X в дистанции текущего атома и множителями масштаба 1 и 1. По Y этот объект не используется: вертикальный масштаб считается отдельно.
+3. Запрашиваются атомы окна плюс запас `50 * mmPerPixel` с каждой стороны. Нет атомов — выход.
+4. `maxSpeed` — максимум `max(speed, speed + speedDelta)` по атомам окна. Нулевой максимум — выход.
+5. Вертикальный масштаб: `yScale = высота_слоя * SpeedScale / (maxSpeed * 1.1)`. Нулевая скорость лежит на нижнем краю слоя; при `SpeedScale = 1` максимум окна занимает около 91% высоты.
+6. Заливка: трапеции от нижнего края слоя до линии скорости между соседними точками (близкие по X точки объединяются при шаге меньше 2 пикселей). Цвет — линейная смесь `fillColorLow` и `fillColorHigh` по отношению средней скорости участка к `maxSpeed` (от 0 до 1), включая альфа-канал.
+7. Линия скорости: `BasicStroke` толщиной `thickness * scale`, окончание и соединение скруглены.
+8. Средняя скорость: горизонтальная линия на высоте агрегата `avgSpeed`; не рисуется при отсутствии значения или нуле. Перо фиксировано: толщина 2, пунктир 10/8 пикселей, цвет `avgColor`.
+9. Маркер: по X в центре слоя, по Y на текущей скорости; внешний круг диаметром `6 * толщина`, внутренний диаметром `4 * толщина` вырезается режимом `AlphaComposite.Clear`.
 
 ## Особенности и ограничения
 
-- **`MillimetersChart` использует `LAT_EQUATOR`** — упрощение для chart-сценария (масштабирование по X не зависит от реальной широты трека). Для треков на больших широтах это даёт небольшое искажение масштаба, но визуально на графике скорости незаметно.
-- **`MIN_PX_BETWEEN_POINTS = 2`** — на плотных GPS-треках сотни атомов попадают в одну точку графика, грубая группировка обязательна. Без неё — тысячи полигонов на кадр.
-- **Avg-кеш — once-forever** через `ONCE_CACHE_RULE` (ключ `"avg"`). При повторном импорте source кеш не инвалидируется автоматически — это OK, потому что новый импорт создаёт новый sensorId.
-- **Маркер через `AlphaComposite.Clear`** — кольцо рисуется как «filled большой круг − filled маленький круг через clear». В альтернативу можно было `g.drawOval` со stroke, но clear даёт ровный border без stroke-внутренней анти-алиаса.
-- Если `maxSpeed == 0` (трек со всеми нулевыми скоростями) — индикатор не рисует ничего, чтобы избежать делений на ноль.
-
-[javadoc-DistanceSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DistanceSensorProperty.html
-[javadoc-GeoZoomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoZoomProperty.html
-[javadoc-IntegerProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/IntegerProperty.html
-[javadoc-DisplayHint]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DisplayHint.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-
-
-
-
-
+- **Автомасштаб по окну.** Вертикальный масштаб пересчитывается каждый кадр по максимуму скорости в видимом окне, поэтому высота графика «дышит» при проезде быстрых и медленных участков. `SpeedScale` лишь усиливает этот масштаб.
+- **Средняя скорость глобальная.** Линия считается по всему сенсору, а масштаб — только по окну, поэтому средняя может оказаться выше верхнего края слоя.
+- **Кэш средней скорости.** Результат кэшируется единожды под фиксированным ключом `avg` без учёта сенсора. При смене сенсора в одном сеансе возможно использование старого значения; поведение на практике не проверялось.
+- **Широта не учитывается.** `MillimetersChart` получает `GeoUtils.LAT_EQUATOR` и широту в расчёте не использует (см. [MillimetersChart](RU-MillimetersChart)).
+- **Тип и паттерн линии не работают.** Перо создаётся без штриха, линия всегда сплошная.
+- **Нулевая толщина.** При толщине 0 диаметры маркера обнуляются и он не виден.
+- **Маркер по центру.** Позиция маркера по X — середина слоя, а не пересчёт дистанции.
+- **Минимальный шаг по X** здесь 2 пикселя (в [SlopeChartIndicator](RU-SlopeChartIndicator) — 5).

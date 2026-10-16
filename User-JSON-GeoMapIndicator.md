@@ -1,10 +1,10 @@
 # Map JSON
 
-[Back to list](User-JSON) | [Indicator page](User-GeoMapIndicator) | [Russian](RU-User-JSON-GeoMapIndicator)
+[Back to list](User-JSON) | [Indicator page](User-GeoMapIndicator) | [Русский](RU-User-JSON-GeoMapIndicator)
 
 ## Purpose
 
-This page describes the JSON template for the `geoMap` indicator for manual `.vttp` editing.
+This page describes the JSON template of the `geoMap` indicator for manual editing of `.vttp`: the settings of the map itself and of all figures on it (track, position marker, boundaries and labels of populated places).
 
 ## Full Template
 
@@ -15,34 +15,48 @@ This page describes the JSON template for the `geoMap` indicator for manual `.vt
     "maket": { "preset": "auto" },
     "properties": {
       "Geo": {},
-      "mapTiles": {},
       "visible": {"value":true},
-      "fitTrack": {"value":true},
-      "geoZoom": {"value":15},
-      "transparency": {"value":0},
-      "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{"value":0}},
+      "fitTrack": {"value":false},
+      "geoZoom": {},
+      "transparency": {},
+      "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{}},
       "view3D": {"value":false},
-      "tilt": {"value":50},
+      "tilt": {},
       "rotation": {"value":0},
-      "manualBearing": {"value":0},
-      "minSpeedKmh": {"value":2},
+      "manualBearing": {},
+      "minSpeedKmh": {},
       "vehicleAnchor": {"value":0}
     },
     "figures": [
-      {"name":"placeBoundary","properties":{"mode":{"value":0},"line":{"lineColor":{"r":180,"g":80,"b":0,"a":255},"thickness":{"value":2},"style":{"value":0},"dashPattern":{"value":""}},"fillColor":{"r":255,"g":160,"b":60,"a":60},"showFill":{"value":false},"showHighlight":{"value":true},"highlightColor":{"r":255,"g":210,"b":70,"a":255},"transparency":{"value":55},"cityShow":{"value":true},"cityZoom":{"value":8},"townShow":{"value":true},"townZoom":{"value":10},"villageShow":{"value":true},"villageZoom":{"value":12},"hamletShow":{"value":true},"hamletZoom":{"value":14}}},
-      {"name":"track","properties":{"Geo":{},"line":{"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""}}}},
-      {"name":"position","properties":{"Geo":{},"fillColor":{"r":0,"g":0,"b":200,"a":255},"borderColor":{"r":255,"g":255,"b":255,"a":255},"size":{"value":30}}},
-      {"name":"placeLabels","properties":{"textColor":{"r":30,"g":30,"b":30,"a":255},"haloColor":{"r":255,"g":255,"b":255,"a":255},"size":{"value":16},"showMarker":{"value":false},"cityShow":{"value":true},"cityZoom":{"value":8},"cityDelta":{"value":100},"townShow":{"value":true},"townZoom":{"value":10},"townDelta":{"value":85},"villageShow":{"value":true},"villageZoom":{"value":12},"villageDelta":{"value":72},"hamletShow":{"value":true},"hamletZoom":{"value":14},"hamletDelta":{"value":62}}}
+      {
+        "type": "track",
+        "props": {
+          "Geo": {},
+          "line": {"lineColor":{"r":200,"g":0,"b":0,"a":255},"thickness":{"value":5},"style":{"value":0},"dashPattern":{"value":""}},
+          "passedOnly": {"value":false}
+        }
+      },
+      {
+        "type": "position",
+        "props": {
+          "Geo": {},
+          "fillColor": {"r":0,"g":0,"b":200,"a":255},
+          "borderColor": {"r":255,"g":255,"b":255,"a":255},
+          "size": {}
+        }
+      }
     ]
   }
 }
 ```
 
+Integer settings that the user has not changed are written as an empty object `{}` — this is the default value. In a template the coordinate source is left empty (`"Geo": {}`) — Velitask will select it itself. If you remove the whole `figures` block, the default figures (`track` and `position`) are added. If the block is present, only the figures listed in it are created; `"figures": []` means no figures. In the `props` of a figure it is enough to list only the settings you change.
+
 ## Settings
 
 ### Geo
 
-Selects the GPS sensor.
+Selects the geo source (GPS track) from which the map is built.
 
 ```json
 {
@@ -52,26 +66,12 @@ Selects the GPS sensor.
 
 | Field | Values | What it does |
 |---|---|---|
-| sourceId | id of the source in the project | In a real Mixel selects the data source. May be absent in the template. |
-| sensorId | id of the sensor in the source | In a real Mixel selects the specific sensor. May be absent in the template. |
-
-### mapTiles
-
-Defines the source and cache of the map tiles.
-
-```json
-{
-  "mapTiles": {}
-}
-```
-
-| Field | Values | What it does |
-|---|---|---|
-| value or nested fields | depends on the setting type | Stores the setting value. |
+| sourceId | `{"value": id}` | In a project, selects the data source. Absent in the template. |
+| sensorId | `{"value": id}` | In a project, selects the specific geo sensor. Absent in the template. |
 
 ### visible
 
-Enables or hides the background map.
+Shows or hides the map itself. The figures on it remain.
 
 ```json
 {
@@ -81,88 +81,89 @@ Enables or hides the background map.
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `true`, `false` | Show the background map. |
+| value | `true`, `false` | `true` — the map is visible, `false` — hidden. |
 
 ### fitTrack
 
-Automatically picks a scale so the track fits into the layer.
+Scales the map so that the whole track fits in the frame. With `true`, rotation, tilt and the position of the marker are not applied, and `geoZoom` is not used.
 
 ```json
 {
-  "fitTrack": {"value":true}
+  "fitTrack": {"value":false}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `true`, `false` | When `true` the scale is picked automatically, the manual `geoZoom` is ignored. |
-
-When `true`, rotation, 3D view, and vehicle anchor are not applied.
+| value | `true`, `false` | `true` — show the whole track, `false` — follow the position. |
 
 ### geoZoom
 
-Sets the map scale when auto-fit is off.
+The map zoom in the mode of following the position.
 
 ```json
 {
-  "geoZoom": {"value":15}
+  "geoZoom": {}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | a number within the setting's allowed range | The scale value. |
+| value | `8..19` | Zoom level. The larger the number, the larger the scale. An empty object `{}` means the default value 14; to set your own, use `{"value": N}`. |
 
 ### transparency
 
-Makes the background map more transparent.
+Transparency of the map tiles. The track and other figures are not affected.
 
 ```json
 {
-  "transparency": {"value":0}
+  "transparency": {}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0..100` | Tile transparency: `0` opaque, `100` fully transparent. |
+| value | `0..100` | `0` — an opaque map, `100` — invisible. An empty object `{}` means the default value 0; to set your own, use `{"value": N}`. |
 
 ### border
 
-Layer border: color, thickness, style, and corner rounding.
+A border around the map: color, thickness, line style, dash pattern and corner radius.
 
 ```json
 {
-  "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{"value":0}}
+  "border": {"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{},"style":{"value":0},"dashPattern":{"value":""},"cornerRadius":{}}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| lineColor | color object | Border color. |
-| thickness | `0..50` | Border thickness; `0` hides the border. |
-| style | `0`, `1`, … | Line style. |
-| dashPattern | string | Dash pattern. |
-| cornerRadius | `0..500` | Corner rounding; `0` — straight corners. |
+| lineColor.r | `0..255` | Red channel. |
+| lineColor.g | `0..255` | Green channel. |
+| lineColor.b | `0..255` | Blue channel. |
+| lineColor.a | `0..255` | Transparency: `0` fully transparent, `255` opaque. |
+| thickness.value | `0..50` | Border thickness; `0` removes the border. An empty object `{}` means the default value 1; to set your own, use `{"value": N}`. |
+| style.value | `0..7` | Line style (table below). |
+| dashPattern.value | string | Dash pattern, for example `"12,6"`; used when `style.value = 7`. |
+| cornerRadius.value | `0..500` | Corner radius of the map and the border. An empty object `{}` means the default value 0; to set your own, use `{"value": N}`. |
 
-#### lineColor
+Line styles (`style.value`):
 
-```json
-{
-  "lineColor": {"r":255,"g":255,"b":255,"a":255}
-}
-```
-
-| Field | Values | What it does |
+| Value | Style | Pattern |
 |---|---|---|
-| `r` | `0..255` | Red channel. |
-| `g` | `0..255` | Green channel. |
-| `b` | `0..255` | Blue channel. |
-| `a` | `0..255` | Transparency: `0` fully transparent, `255` opaque. |
+| `0` | Solid | empty |
+| `1` | Dash | `12,6` |
+| `2` | Dot | `2,4` |
+| `3` | Dash-dot | `12,6,2,6` |
+| `4` | Dash-dot-dot | `12,6,2,6,2,6` |
+| `5` | Long dash | `20,8` |
+| `6` | Short dash | `6,4` |
+| `7` | Custom | the value of `dashPattern.value` |
+
+A pattern is numbers separated by commas: dash length, gap length, and so on. For the styles `0..6` the pattern is set by the style itself; a custom pattern works only when `style.value = 7`.
 
 ### view3D
 
-Enables the tilted 3D view of the map.
+Turns on the tilt of the map. The angle is set by `tilt`. With `fitTrack = true` the tilt is not applied.
 
 ```json
 {
@@ -172,25 +173,25 @@ Enables the tilted 3D view of the map.
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `true`, `false` | Enable the 3D view. |
+| value | `true`, `false` | `true` — the 3D view is on. |
 
 ### tilt
 
-Camera tilt strength in the 3D view. Works only when `view3D: true`.
+The tilt angle of the map in the 3D view.
 
 ```json
 {
-  "tilt": {"value":50}
+  "tilt": {}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0..80` | Tilt angle in degrees. |
+| value | `0..85` | Angle in degrees: `0` is a flat map. Works only with `view3D = true`. An empty object `{}` means the default value 50; to set your own, use `{"value": N}`. |
 
 ### rotation
 
-How the map is oriented.
+The map rotation mode.
 
 ```json
 {
@@ -200,45 +201,45 @@ How the map is oriented.
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0`, `1`, `2` | Rotation mode index. |
+| value | `0`, `1`, `2` | Mode index. |
 
-| Value | Mode |
-|---|---|
-| `0` | North up. |
-| `1` | By direction of travel. |
-| `2` | Manual. |
+| Value | Mode | What it does |
+|---|---|---|
+| `0` | North up | The map is not rotated. |
+| `1` | Heading up | The map is rotated so that the movement goes up; `minSpeedKmh` is taken into account. |
+| `2` | Manual | The map is rotated by the angle `manualBearing`. |
 
 ### manualBearing
 
-Fixed map bearing. Applied in `rotation: 2` (manual) mode.
+The rotation angle of the map in the "Manual" mode.
 
 ```json
 {
-  "manualBearing": {"value":0}
+  "manualBearing": {}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0..359` | Map rotation angle in degrees. |
+| value | `0..359` | Angle in degrees. Works with `rotation = 2`. An empty object `{}` means the default value 0; to set your own, use `{"value": N}`. |
 
 ### minSpeedKmh
 
-Minimum speed for turning the map by heading. Applied in `rotation: 1` (by direction of travel) mode.
+The minimum speed for turning the map to the direction of movement.
 
 ```json
 {
-  "minSpeedKmh": {"value":2}
+  "minSpeedKmh": {}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0..50` | Below this speed (km/h) the map holds the previous heading. |
+| value | `0..50` | Speed in km/h. Below it the map keeps the last direction. Works with `rotation = 1`. An empty object `{}` means the default value 2; to set your own, use `{"value": N}`. |
 
 ### vehicleAnchor
 
-Where to keep the current position in the frame.
+The position of the current location on the map.
 
 ```json
 {
@@ -248,128 +249,465 @@ Where to keep the current position in the frame.
 
 | Field | Values | What it does |
 |---|---|---|
-| value | `0`, `1` | Vehicle anchor index. |
-
-| Value | Anchor |
-|---|---|
-| `0` | Centered. |
-| `1` | In the bottom third of the frame. |
+| value | `0`, `1` | `0` — centered, `1` — in the bottom third of the frame (more of the path ahead is visible). |
 
 ### figures
 
-Map figures: settlement boundaries, track, position marker, and labels. By default all four are enabled.
+An array of figures drawn on top of the map. The order of the elements is the stacking order: the first figure is drawn at the very bottom. Each figure is an object with the fields `type` (the type) and `props` (the settings).
 
 ```json
 {
   "figures": [
-    {"name":"placeBoundary","properties":{ ... }},
-    {"name":"track","properties":{ ... }},
-    {"name":"position","properties":{ ... }},
-    {"name":"placeLabels","properties":{ ... }}
+    { "type": "track", "props": {} },
+    { "type": "position", "props": {} }
   ]
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| name | `placeBoundary`, `track`, `position`, `placeLabels` | Selects the map figure. |
-| properties | figure settings object | Stores the settings of the selected figure. |
+| type | `"track"`, `"position"`, `"placeBoundary"`, `"placeLabels"` | Figure type. An unknown type is ignored. |
+| props | object | Figure settings; unspecified ones take their defaults. |
 
-#### placeBoundary
+#### Color
 
-Draws settlement outlines from OpenStreetMap. Point settlements without a polygon are replaced with a radius circle.
+All color settings of the figures are written the same way:
+
+| Field | Values | What it does |
+|---|---|---|
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` fully transparent, `255` opaque. |
+
+#### Line
+
+The `line` setting of the `track` and `placeBoundary` figures is built like the border, but without the corner radius:
 
 ```json
 {
-  "name":"placeBoundary",
-  "properties":{
-    "mode":{"value":0},
-    "line":{"lineColor":{"r":180,"g":80,"b":0,"a":255},"thickness":{"value":2},"style":{"value":0},"dashPattern":{"value":""}},
-    "fillColor":{"r":255,"g":160,"b":60,"a":60},
-    "showFill":{"value":false},
-    "showHighlight":{"value":true},
-    "highlightColor":{"r":255,"g":210,"b":70,"a":255},
-    "transparency":{"value":55},
-    "cityShow":{"value":true},"cityZoom":{"value":8},
-    "townShow":{"value":true},"townZoom":{"value":10},
-    "villageShow":{"value":true},"villageZoom":{"value":12},
-    "hamletShow":{"value":true},"hamletZoom":{"value":14}
+  "line": {"lineColor":{"r":200,"g":0,"b":0,"a":255},"thickness":{"value":5},"style":{"value":0},"dashPattern":{"value":""}}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| lineColor | `r/g/b/a`, `0..255` | Line color. |
+| thickness.value | see the figure | Line thickness in pixels. |
+| style.value | `0..7` | Line style, values as in the table for `border`. |
+| dashPattern.value | string | Dash pattern, for example `"12,6"`; works when `style.value = 7`. |
+
+#### The track figure
+
+The GPS track line.
+
+```json
+{
+  "type": "track",
+  "props": {
+    "Geo": {},
+    "line": {"lineColor":{"r":200,"g":0,"b":0,"a":255},"thickness":{"value":5},"style":{"value":0},"dashPattern":{"value":""}},
+    "passedOnly": {"value":false}
   }
 }
 ```
 
-| Field | Values | What it does |
-|---|---|---|
-| mode | `0`, `1`, `2` | Mode: `0` active only, `1` nearest, `2` all polygons. |
-| line | line object | Color and thickness of the outline. |
-| fillColor | color object | Outline fill color. |
-| showFill | `true`, `false` | Fill the outline with color. |
-| showHighlight | `true`, `false` | Highlight the settlement you are in. |
-| highlightColor | color object | Color of the current settlement highlight. |
-| transparency | `0..100` | Highlight transparency. |
-| cityShow / townShow / villageShow / hamletShow | `true`, `false` | Show outlines of cities / towns / villages / hamlets. |
-| cityZoom / townZoom / villageZoom / hamletZoom | `1..19` | The scale from which to show outlines of this type. |
+##### Geo
 
-#### track
-
-GPS track line.
+The geo source of the figure; empty in a template, as for the map (see above for the `sourceId` and `sensorId` fields).
 
 ```json
 {
-  "name":"track",
-  "properties":{"Geo":{},"line":{"lineColor":{"r":255,"g":255,"b":255,"a":255},"thickness":{"value":1},"style":{"value":0},"dashPattern":{"value":""}}}
+  "Geo": {}
+}
+```
+
+##### line
+
+The track line.
+
+```json
+{
+  "line": {"lineColor":{"r":200,"g":0,"b":0,"a":255},"thickness":{"value":5},"style":{"value":0},"dashPattern":{"value":""}}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| Geo | sensor object | Geo data source of the track. |
-| line | line object | Color, thickness, and style of the track line. |
+| lineColor | `r/g/b/a`, `0..255` | Color. Red `200, 0, 0, 255` by default. |
+| thickness.value | `1..30` | Thickness. `5` by default. |
+| style.value | `0..7` | Line style. `0` (solid) by default. |
+| dashPattern.value | string | Dash pattern for `style.value = 7`. |
 
-#### position
+##### passedOnly
 
-Current position marker.
+Shows the track only up to the current position.
 
 ```json
 {
-  "name":"position",
-  "properties":{"Geo":{},"fillColor":{"r":0,"g":0,"b":200,"a":255},"borderColor":{"r":255,"g":255,"b":255,"a":255},"size":{"value":30}}
+  "passedOnly": {"value":false}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| Geo | sensor object | Geo data source of the position. |
-| fillColor | color object | Marker fill color. |
-| borderColor | color object | Marker border color. |
-| size | number | Marker size. |
+| value | `true`, `false` | `true` — only the passed path is visible, `false` — the whole track. |
 
-#### placeLabels
+#### The position figure
 
-Settlement names from OpenStreetMap. In the 3D view distant names shrink (depth effect).
+A circle at the current position.
 
 ```json
 {
-  "name":"placeLabels",
-  "properties":{
-    "textColor":{"r":30,"g":30,"b":30,"a":255},
-    "haloColor":{"r":255,"g":255,"b":255,"a":255},
-    "size":{"value":16},
-    "showMarker":{"value":false},
-    "cityShow":{"value":true},"cityZoom":{"value":8},"cityDelta":{"value":100},
-    "townShow":{"value":true},"townZoom":{"value":10},"townDelta":{"value":85},
-    "villageShow":{"value":true},"villageZoom":{"value":12},"villageDelta":{"value":72},
-    "hamletShow":{"value":true},"hamletZoom":{"value":14},"hamletDelta":{"value":62}
+  "type": "position",
+  "props": {
+    "Geo": {},
+    "fillColor": {"r":0,"g":0,"b":200,"a":255},
+    "borderColor": {"r":255,"g":255,"b":255,"a":255},
+    "size": {}
   }
 }
 ```
 
+##### Geo
+
+The geo source of the figure; empty in a template.
+
+```json
+{
+  "Geo": {}
+}
+```
+
+##### fillColor
+
+The fill color of the circle.
+
+```json
+{
+  "fillColor": {"r":0,"g":0,"b":200,"a":255}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255` (see "Color"). Blue by default.
+
+##### borderColor
+
+The stroke color of the circle.
+
+```json
+{
+  "borderColor": {"r":255,"g":255,"b":255,"a":255}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255`. White by default.
+
+##### size
+
+The diameter of the circle.
+
+```json
+{
+  "size": {}
+}
+```
+
 | Field | Values | What it does |
 |---|---|---|
-| textColor | color object | Color of the names. |
-| haloColor | color object | Color of the halo around the text. |
-| size | `8..72` | Base font size. |
-| showMarker | `true`, `false` | Draw a dot next to the name. |
-| cityShow / townShow / villageShow / hamletShow | `true`, `false` | Show names of cities / towns / villages / hamlets. |
-| cityZoom / townZoom / villageZoom / hamletZoom | `1..19` | The scale from which to show names of this type. |
-| cityDelta / townDelta / villageDelta / hamletDelta | `10..300` | Relative size of names of this type, %. |
+| value | `4..100` | Diameter in pixels. An empty object `{}` means the default value 30; to set your own, use `{"value": N}`. |
+
+#### The placeBoundary figure
+
+Boundaries of cities, towns, villages and hamlets. The figure has no `Geo` field.
+
+```json
+{
+  "type": "placeBoundary",
+  "props": {
+    "mode": {"value":0},
+    "line": {"lineColor":{"r":180,"g":80,"b":0,"a":255},"thickness":{"value":2},"style":{"value":0},"dashPattern":{"value":""}},
+    "fillColor": {"r":255,"g":160,"b":60,"a":60},
+    "showFill": {"value":false},
+    "showHighlight": {"value":true},
+    "highlightColor": {"r":255,"g":210,"b":70,"a":255},
+    "transparency": {},
+    "cityShow": {"value":true},
+    "cityZoom": {},
+    "townShow": {"value":true},
+    "townZoom": {},
+    "villageShow": {"value":true},
+    "villageZoom": {},
+    "hamletShow": {"value":true},
+    "hamletZoom": {}
+  }
+}
+```
+
+##### mode
+
+The display mode of the boundaries.
+
+```json
+{
+  "mode": {"value":0}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `0`, `1`, `2` | Mode index. |
+
+| Value | Mode | What it shows |
+|---|---|---|
+| `0` | Active only | The outline of the place where the position is. The type and zoom settings are not taken into account. |
+| `1` | Nearest | The outline of the place nearest to the position among the enabled types. |
+| `2` | All polygons | All outlines of the enabled types in the visible area. |
+
+##### line
+
+The outline line.
+
+```json
+{
+  "line": {"lineColor":{"r":180,"g":80,"b":0,"a":255},"thickness":{"value":2},"style":{"value":0},"dashPattern":{"value":""}}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| lineColor | `r/g/b/a`, `0..255` | Color. `180, 80, 0, 255` by default. |
+| thickness.value | `1..20` | Thickness. `2` by default. |
+| style.value | `0..7` | Line style (as for `border`). |
+| dashPattern.value | string | Dash pattern for `style.value = 7`. |
+
+##### fillColor
+
+The fill color of the regular outlines.
+
+```json
+{
+  "fillColor": {"r":255,"g":160,"b":60,"a":60}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255`. Semi-transparent orange by default.
+
+##### showFill
+
+Turns on the fill of the regular outlines with the `fillColor` color.
+
+```json
+{
+  "showFill": {"value":false}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `true`, `false` | `true` — the fill is on. |
+
+##### showHighlight
+
+Highlights the current (or nearest) outline with the `highlightColor` fill and a line 1.6 times thicker.
+
+```json
+{
+  "showHighlight": {"value":true}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `true`, `false` | `true` — the highlight is on. |
+
+##### highlightColor
+
+The highlight color.
+
+```json
+{
+  "highlightColor": {"r":255,"g":210,"b":70,"a":255}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255`. Yellow by default. The final transparency of the highlight is set by the `transparency` field.
+
+##### transparency
+
+The transparency of the highlight.
+
+```json
+{
+  "transparency": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `0..100` | `0` — an opaque highlight, `100` — invisible. An empty object `{}` means the default value 55; to set your own, use `{"value": N}`. |
+
+##### cityShow, townShow, villageShow, hamletShow
+
+Turn the boundaries of cities, towns, villages and hamlets on or off.
+
+```json
+{
+  "cityShow": {"value":true},
+  "townShow": {"value":true},
+  "villageShow": {"value":true},
+  "hamletShow": {"value":true}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `true`, `false` | `true` — the boundaries of this type are shown. |
+
+##### cityZoom, townZoom, villageZoom, hamletZoom
+
+The minimum map zoom from which the boundaries of this type are shown.
+
+```json
+{
+  "cityZoom": {},
+  "townZoom": {},
+  "villageZoom": {},
+  "hamletZoom": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `1..19` | The zoom from which the type is visible. `8`, `10`, `12`, `14` by default. An empty object `{}` means the default value; to set your own, use `{"value": N}`. |
+
+#### The placeLabels figure
+
+Names of cities, towns, villages and hamlets. The figure has no `Geo` field.
+
+```json
+{
+  "type": "placeLabels",
+  "props": {
+    "textColor": {"r":30,"g":30,"b":30,"a":255},
+    "haloColor": {"r":255,"g":255,"b":255,"a":255},
+    "size": {},
+    "showMarker": {"value":false},
+    "cityShow": {"value":true},
+    "cityZoom": {},
+    "cityDelta": {},
+    "townShow": {"value":true},
+    "townZoom": {},
+    "townDelta": {},
+    "villageShow": {"value":true},
+    "villageZoom": {},
+    "villageDelta": {},
+    "hamletShow": {"value":true},
+    "hamletZoom": {},
+    "hamletDelta": {}
+  }
+}
+```
+
+##### textColor
+
+The color of the label letters.
+
+```json
+{
+  "textColor": {"r":30,"g":30,"b":30,"a":255}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255`. Dark gray by default.
+
+##### haloColor
+
+The color of the letter outline, and also of the marker outline.
+
+```json
+{
+  "haloColor": {"r":255,"g":255,"b":255,"a":255}
+}
+```
+
+The channels `r`, `g`, `b`, `a` are `0..255`. White by default.
+
+##### size
+
+The base font size.
+
+```json
+{
+  "size": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `8..72` | Font size. The final label size is this value multiplied by the percentage of the type (`cityDelta`, etc.). An empty object `{}` means the default value 16; to set your own, use `{"value": N}`. |
+
+##### showMarker
+
+Puts a dot next to the label.
+
+```json
+{
+  "showMarker": {"value":false}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `true`, `false` | `true` — the marker is shown. |
+
+##### cityShow, townShow, villageShow, hamletShow
+
+Turn the labels of cities, towns, villages and hamlets on or off.
+
+```json
+{
+  "cityShow": {"value":true},
+  "townShow": {"value":true},
+  "villageShow": {"value":true},
+  "hamletShow": {"value":true}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `true`, `false` | `true` — the labels of this type are shown. |
+
+##### cityZoom, townZoom, villageZoom, hamletZoom
+
+The minimum map zoom from which the labels of this type are shown.
+
+```json
+{
+  "cityZoom": {},
+  "townZoom": {},
+  "villageZoom": {},
+  "hamletZoom": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `1..19` | The zoom from which the type is visible. `8`, `10`, `12`, `14` by default. An empty object `{}` means the default value; to set your own, use `{"value": N}`. |
+
+##### cityDelta, townDelta, villageDelta, hamletDelta
+
+The label size of this type as a percentage of `size`.
+
+```json
+{
+  "cityDelta": {},
+  "townDelta": {},
+  "villageDelta": {},
+  "hamletDelta": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| value | `10..300` | Percentage of the base size. `100`, `85`, `72`, `62` by default. An empty object `{}` means the default value; to set your own, use `{"value": N}`. |

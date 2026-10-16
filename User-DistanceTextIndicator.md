@@ -1,35 +1,44 @@
 # Distance Text
 
-[Back to list](User) | [JSON template](User-JSON-DistanceTextIndicator) | [Russian](RU-User-DistanceTextIndicator)
+[Back to list](User) | [JSON template](User-JSON-DistanceTextIndicator) | [Русский](RU-User-DistanceTextIndicator)
 
 ## What it does
 
-Shows current and total track distance as editable text.
+Shows as text how far you have gone so far and the full distance of the track. The units and the look of the line are configurable.
 
-## When to use
+## When to use it
 
-Useful for routes, workouts, and rides where the viewer should see traveled distance.
+- For a "covered of total" caption on a video with a GPX track.
+- For a compact distance counter next to the speed or the map.
 
 ## Settings
 
 | Setting | What it does |
 |---|---|
-| Distance source | Selects the distance sensor. |
-| Alignment | Aligns text inside the layer. |
-| Value font | Changes the number font. |
-| Unit font | Changes the measurement unit font. |
-| Units | Selects measurement system, unit, and unit label format. |
-| Text template | Defines the text string with distance variables. |
-## Text Template Variables
+| Distance | Selects the distance sensor. |
+| Value font | Name, style, size, and color of the text. Size 48 and white by default. |
+| Unit font | Name, style, and size of the unit font. Size 28 by default. In the current version the text is drawn with the value font, so this setting has no visible effect. |
+| Text Alignment | Position of the text inside the layer: one of nine (centered by default). |
+| Units | Measurement system, unit label format, and distance unit. |
+| Text Template | A string with distance variables. |
 
-The text template builds a line from current distance and total track distance. Values are already converted to the selected measurement units.
+The "Minimal" skin replaces the template with `{currNum} {currUnit}`: only the covered distance remains.
+
+## Text template variables
+
+The values are already converted to the selected units. If the unit is not fixed, it is chosen automatically for each distance separately, so the current and full distances can be in different units (for example, meters and kilometers).
 
 | Variable | Default format | What it shows |
 |---|---|---|
-| `{currNum}` | `%.2f` | Current distance from the start of the track to the current moment. |
-| `{currUnit}` | `%s` | Measurement unit for `{currNum}`. |
-| `{fullNum}` | `%.0f` | Total track distance from the last distance sensor atom. |
-| `{fullUnit}` | `%s` | Measurement unit for `{fullNum}`. |
+| `{currNum}` | `%.2f` | Distance covered from the start of the track to the current moment. |
+| `{currUnit}` | `%s` | Unit for `{currNum}`. |
+| `{fullNum}` | `%.0f` | Full distance of the track. |
+| `{fullUnit}` | `%s` | Unit for `{fullNum}`. |
 
 Default template: `{currNum} {currUnit} of {fullNum} {fullUnit}`.
 
+## Tips
+
+- To remove "of", change the template or enable the "Minimal" skin.
+- Unit label format: "Full (kilometers)", "Normal (km)", "Short", or "Symbol".
+- If the distance does not appear, check that the source has a distance sensor and that it is selected in the "Distance" setting.

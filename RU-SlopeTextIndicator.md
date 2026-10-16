@@ -1,6 +1,6 @@
 # SlopeTextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-DistanceTextIndicator) | [Следующий](RU-TemperatureTextIndicator) | [English](SlopeTextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-SpeedChartIndicator) | [Следующий](RU-SlopeSpeedIndicator) | [English](SlopeTextIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -10,6 +10,7 @@
 package com.velitask.plugin.official;
 
 import com.velitask.plugin.official.slope.SlopeGroupAtom;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -35,25 +36,20 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Текстовый индикатор уклона: показывает текущий тип уклона (подъём/спуск/равнина),
- * процент уклона, пройденную/полную длину сегмента, текущую/полную высоту,
- * и накопленные подъём/спуск трека. Использует и сенсорные данные slope,
- * и slope-группы, посчитанные плагином при импорте source.
- */
+/* Индикатор «Уклон Текст»: текст о текущем участке уклона по настраиваемому шаблону. */
 public class SlopeTextIndicator extends Indicator {
 
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "slopeText";
 
+    /* Префикс ключей локализации: Plugin.Indicator.slopeText. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /*
-     * Источник slope-данных. По умолчанию SlopeAtomProperty не имеет manager'а
-     * "slope" — добавляем его в init-блоке ниже, чтобы вызывать queryAtom("slope", ...).
-     */
+    /* Датчик уклона (JSON "Slope"). */
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
 
     {
+        /* Менеджер "slope": атом уклона, окно которого содержит заданное время. */
         mSlope.addManager(
                 new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
                         .table(SlopeAtomProperty.TABLE_NAME)
@@ -62,23 +58,21 @@ public class SlopeTextIndicator extends Indicator {
         );
     }
 
-    /* Шрифт + цвет основного текста. */
+    /* Шрифт и цвет текста (JSON "font"). */
     private final FontColorProperty mText = new FontColorProperty();
 
-    /* Выравнивание готовой строки внутри слоя. */
+    /* Выравнивание текста в слое (JSON "textAlign"), по умолчанию по центру. */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /*
-     * Две группы единиц: дистанция (метры/футы для length, curr) и
-     * altitude (метры/футы для height, ele, eleCurr, up, down).
-     */
+    /* Единицы расстояния и высоты (JSON "measurement"). */
     private final MeasurementProperty mUnits = new MeasurementProperty(
             UnitKind.DISTANCE, UnitKind.ALTITUDE
     );
 
-    /* Шаблон строки с 14 переменными. Два встроенных скина: short и detailed. */
+    /* Шаблон текста (JSON "textTemplate"). */
     private final SlopeTextTemplateProperty mTemplate = new SlopeTextTemplateProperty();
 
+    /* Шаблон как базовый TextTemplateProperty. */
     private TextTemplateProperty getTemplate() {
         return mTemplate;
     }
@@ -103,8 +97,8 @@ public class SlopeTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /* Стартовый макет: верх-слева, отступы 300/100, размер 600 x 300. */
     @Override
+    /* Макет по умолчанию: слой 600x300 у левого верхнего угла, отступы сверху 300 и справа 100. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -113,22 +107,20 @@ public class SlopeTextIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств совпадает с порядком в JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mSlope, mText, mTextAlign, mUnits, getTemplate()};
     }
 
     @Override
+    /* В группу «Внешний вид» вынесены выравнивание и единицы. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
         config.set(mUnits, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Два скина:
-     *   short — компактный шаблон только с типом и процентом;
-     *   detailed — расширенный с длиной сегмента, текущей высотой, накопленными up/down.
-     */
     @Override
+    /* Скины «Краткий» и «Подробный» меняют только шаблон текста. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("short", localized(KEY + ".skin.short"))
@@ -140,40 +132,32 @@ public class SlopeTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: запрашивает текущий slope-атом и slope-группу, в которую он входит;
-     * вычисляет относительные смещения внутри группы; форматирует через шаблон;
-     * рисует строку.
-     */
     @Override
+    /* Рисование кадра: атом уклона, его группа, значения в выбранных единицах, текст. */
     public void render(IndicatorContext indicatorContext) {
         SlopeTextContext ctx = (SlopeTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* UTC → raw-time сенсора + clamp в preview. */
-        long rawTime = mSlope.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mSlope.clampToSensorRange(rawTime);
-        }
-        SlopeSensorAtom atom = mSlope.queryAtom("slope", rawTime);
+        /* Атом уклона на текущий момент. Нет данных - ничего не рисуем. */
+        SlopeSensorAtom atom = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
         if (atom == null) {
             return;
         }
 
-        /*
-         * Группа, в которую входит этот атом. Запрос идёт в БД плагина
-         * (slope_groups), которая заполнялась VelitaskPlagin.onSourceImported.
-         */
-        SlopeGroupAtom group = queryGroupForAtom(ctx.db, mSlope.getSensorId(), atom);
+        /* Группа уклона, в которую попадает текущая дистанция. Группы нет - ничего не рисуем. */
+        SlopeGroupAtom group = queryGroupForAtom(ctx.db, ctx.slope.sensorId, atom);
         if (group == null) {
             return;
         }
 
-        /* Относительные смещения текущего атома от начала группы. */
+        /* Пройдено внутри группы: от начала группы до текущей точки (в мм). */
         long distanceSlope = atom.distance - group.distance;
         long elevationSlope = atom.elevation - group.elevation;
 
-        /* Перевод в выбранные пользователем единицы. */
+        /*
+         * Значения для шаблона, переведённые в выбранные единицы:
+         * расстояния - distanceParts, высоты - altitudeParts.
+         */
         UnitValue currV = ctx.units.distanceParts(distanceSlope);
         UnitValue lengthV = ctx.units.distanceParts(group.distanceDelta);
         UnitValue heightV = ctx.units.altitudeParts(group.elevationDelta);
@@ -182,15 +166,16 @@ public class SlopeTextIndicator extends Indicator {
         UnitValue upV = ctx.units.altitudeParts(atom.eleUp);
         UnitValue downV = ctx.units.altitudeParts(Math.abs(atom.eleDown));
 
-        /*
-         * Локализованный тип уклона + ASCII-стрелка (↑ ↓ или пусто) +
-         * процент уклона из internal-формата в обычный (slope% × 100).
-         */
+        /* Тип участка: словом и стрелкой. */
         String type = slopeTypeToString(group.slopeType);
         String typec = slopeTypeCToString(group.slopeType);
+        /* Процент уклона группы (в группе хранится x100). */
         double pc = Angle.slopePercentToPercent(group.slopePercent);
 
-        /* Шаблон собирает финальную строку из 14 переменных. */
+        /*
+         * Порядок значений строго совпадает с порядком переменных в defineVars().
+         * Переменные up и down берутся из накопленных значений атома.
+         */
         String text = ctx.template.makeText(
                 type, typec, pc,
                 currV.value(), currV.unit(),
@@ -202,21 +187,20 @@ public class SlopeTextIndicator extends Indicator {
                 downV.value()
         );
 
+        /* Сглаживание текста. */
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* Шрифт масштабируется вместе с кадром. */
         Font font = ctx.text.toFont(ctx.scale);
         g.setFont(font);
         g.setColor(ctx.text.color.value);
 
+        /* Вывод текста с учётом выравнивания. */
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Прямой SQL-запрос к БД плагина: ищет группу, в которую попадает текущая
-     * дистанция (group.distance ≤ atom.distance < group.distance + delta).
-     * LIMIT 1 — для корректных данных группы не пересекаются по distance.
-     */
+    /* Одна группа, чей диапазон дистанций [distance, distance + distanceDelta) содержит дистанцию атома. */
     private static SlopeGroupAtom queryGroupForAtom(PluginDatabase db, long sensorId, SlopeSensorAtom atom) {
         if (db == null) {
             return null;
@@ -232,7 +216,7 @@ public class SlopeTextIndicator extends Indicator {
         );
     }
 
-    /* Локализованное название типа: «подъём» / «спуск» / «равнина». */
+    /* Тип уклона словом: «Подъём», «Спуск», «Равнина» (локализуется). */
     private String slopeTypeToString(int type) {
         return switch (type) {
             case SlopeSensorAtom.TYPE_UP ->
@@ -244,7 +228,7 @@ public class SlopeTextIndicator extends Indicator {
         };
     }
 
-    /* ASCII-стрелка для типа: ↑ для UP, ↓ для DOWN, пусто для PLAIN. */
+    /* Тип уклона стрелкой; для равнины - пустая строка. */
     private String slopeTypeCToString(int type) {
         return switch (type) {
             case SlopeSensorAtom.TYPE_UP ->
@@ -256,18 +240,7 @@ public class SlopeTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Шаблон с 14 переменными:
-     *   type/typec    — текст и стрелка типа уклона
-     *   pc            — процент уклона
-     *   curr/currUnit — пройденная длина внутри сегмента
-     *   length/lengthUnit — полная длина сегмента
-     *   height/heightUnit — изменение высоты на сегменте
-     *   ele/eleUnit       — текущая абсолютная высота
-     *   eleCurr           — пройденная высота внутри сегмента
-     *   up/down           — накопленные подъём/спуск трека
-     * Скины: short (минимум), detailed (всё).
-     */
+    /* Шаблон текста индикатора: значение по умолчанию и список переменных с форматами. */
     static class SlopeTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
@@ -275,11 +248,13 @@ public class SlopeTextIndicator extends Indicator {
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
         @Override
+        /* Шаблон по умолчанию берётся из локализации. */
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
         @Override
+        /* Переменные шаблона и их форматы по умолчанию. Порядок = порядок аргументов makeText. */
         protected Var[] defineVars() {
             return new Var[]{
                 new Var("type", "%s", localized(KEY_PROPERTY_VAR + ".type")),
@@ -299,67 +274,111 @@ public class SlopeTextIndicator extends Indicator {
             };
         }
 
+        /* Шаблон скина «Краткий». */
         public IndicatorSkinTransfer skinShort() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".short"));
         }
 
+        /* Шаблон скина «Подробный». */
         public IndicatorSkinTransfer skinDetailed() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".detailed"));
         }
     }
 
-    /* Контекст с снимками всех свойств для текущего кадра. */
+    /* Значения свойств на текущий кадр. Создаётся в createContext(frame). */
     public class SlopeTextContext extends IndicatorContext {
 
+        public final SlopeAtomProperty.SensorContext slope;
         public final FontColorProperty.FontColorContext text;
         public final TextAlignProperty.TextAlignContext textAlign;
         public final TextTemplateProperty.TextTemplateContext template;
         public final MeasurementProperty.Context units;
 
-        public SlopeTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            text = mText.createContext();
-            textAlign = mTextAlign.createContext();
-            template = getTemplate().createContext();
-            units = mUnits.createContext();
+        public SlopeTextContext(FrameContext frame) {
+            super(frame);
+            slope = mSlope.createContext(frame);
+            text = mText.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            template = getTemplate().createContext(frame);
+            units = mUnits.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new SlopeTextContext(player, canvas);
+    /* Фабрика контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new SlopeTextContext(frame);
     }
 }
 ```
 
+Формат сохранения индикатора описан на странице [SlopeTextIndicator JSON](RU-SlopeTextIndicator-JSON). Руководство для пользователя: [Уклон Текст](RU-User-SlopeTextIndicator).
+
 ## Назначение
 
-`SlopeTextIndicator` — текстовый индикатор уклона. На каждый момент проигрывания показывает: текущий тип уклона (подъём / спуск / равнина), его процент, длину сегмента и пройденную внутри него часть, изменение высоты, текущую абсолютную высоту, накопленные подъём/спуск всего трека. 14 переменных в шаблоне позволяют комбинировать их в нужном виде; два встроенных скина — `short` (компактный) и `detailed` (всё).
+`SlopeTextIndicator` (имя в JSON `slopeText`, название в интерфейсе «Уклон Текст») выводит текст о текущем участке уклона по шаблону: тип участка (подъём, спуск, равнина), процент уклона, пройденное расстояние внутри участка, его длину, перепад и текущую высоту, набор и сброс.
 
 ## Как работает
 
-**Данные.** Через [`SlopeAtomProperty`][javadoc-SlopeAtomProperty] индикатор берёт текущий [`SlopeSensorAtom`][javadoc-SlopeSensorAtom] (с UTC → raw-time переводом и preview-clamp). Затем по `atom.distance` находит slope-группу в [`PluginDatabase`][javadoc-PluginDatabase] плагина (таблица `slope_groups`, заполняется [`VelitaskPlagin.onSourceImported`](RU-VelitaskPlagin)). Сенсор и группа — два разных уровня детализации: атом для текущей высоты/дистанции, группа для типа сегмента (UP/DOWN/PLAIN) и его границ.
+### Данные
 
-**Настройки.** Пять свойств: источник slope, шрифт+цвет ([`FontColorProperty`][javadoc-FontColorProperty]), выравнивание ([`TextAlignProperty`][javadoc-TextAlignProperty]), система единиц ([`MeasurementProperty`][javadoc-MeasurementProperty] для DISTANCE и ALTITUDE — длина в метрах/футах, высота отдельно), шаблон с 14 переменными ([`TextTemplateProperty`][javadoc-TextTemplateProperty]).
+- Датчик — `SlopeAtomProperty` (JSON-ключ `Slope`, в интерфейсе «Уклон»). Текущий атом запрашивается менеджером `slope` (`byTime`): `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`; он интерполирован на момент кадра. Сенсор — `ctx.slope.sensorId`.
+- Участок уклона — строка таблицы плагина `slope_groups` (см. [SlopeGroupAtom](RU-SlopeGroupAtom)). Запрос `queryGroupForAtom` ищет группу сенсора, у которой `distance <= atom.distance < distance + distanceDelta`. Группы строит `VelitaskPlagin.onSourceImported` через [SlopeDetector](RU-SlopeDetector) при импорте источника.
+- Из атома берутся: `distance`, `elevation`, `eleUp`, `eleDown`. Из группы: `distance`, `elevation`, `distanceDelta`, `elevationDelta`, `slopeType`, `slopePercent`.
+- Единицы: все длины хранятся в миллиметрах. Расстояния переводятся `ctx.units.distanceParts(мм)`, высоты — `ctx.units.altitudeParts(мм)`; обе функции возвращают пару «значение, подпись единицы». При системе измерений «из глобальных настроек» единица расстояния подбирается автоматически под величину, высота выводится в метрах или футах по глобальной настройке.
 
-**Рисование.** Считаются относительные смещения текущего атома от начала группы (`distanceSlope`, `elevationSlope`); все длинные/высотные значения переводятся в выбранные единицы; тип уклона локализуется в текст («подъём» / «спуск» / «равнина») плюс ASCII-стрелка `↑` / `↓` / пусто; процент уклона переводится из internal-формата (`slope% × 100`) через `Angle.slopePercentToPercent`. Шаблон собирает строку, рисуется через `TextAlign.drawText` с antialiasing.
+### Настройки
+
+| JSON-ключ | Тип SDK | По умолчанию | Роль |
+|---|---|---|---|
+| `Slope` | `SlopeAtomProperty` | не выбран | Источник и сенсор уклона. |
+| `font` | `FontColorProperty` | `Dialog`, обычный, 48, белый | Шрифт и цвет текста. |
+| `textAlign` | `TextAlignProperty` | 4 (по центру) | Положение текста в слое (0..8). |
+| `measurement` | `MeasurementProperty` (расстояние, высота) | система 0 (из глобальных настроек) | Единицы расстояния и высоты. |
+| `textTemplate` | `SlopeTextTemplateProperty` | локализованный шаблон | Текст и форматы переменных. |
+
+В `configureDisplay` в группу «Внешний вид» вынесены только `textAlign` и `measurement`.
+
+Шаблон по умолчанию берётся из ключа локализации `textTemplate.template.default`; в русской локали это `{type} {pc}% ({curr}{currUnit} / {length}{lengthUnit})`.
+
+Скины меняют только шаблон текста (форматы переменных остаются по умолчанию):
+
+| Скин | Шаблон (русская локаль) |
+|---|---|
+| «Краткий» (`short`) | `{typec} {pc}%` |
+| «Подробный» (`detailed`) | `{type} {pc}% выс:{ele}{eleUnit} набор:{up}{eleUnit} спуск:{down}{eleUnit}` |
+
+Переменные шаблона — порядок строго совпадает с порядком аргументов `makeText`:
+
+| Переменная | Формат | Значение |
+|---|---|---|
+| `type` | `%s` | Тип участка словом: «Подъём», «Спуск», «Равнина». |
+| `typec` | `%s` | `↑`, `↓` или пустая строка для равнины. |
+| `pc` | `%.1f` | `group.slopePercent / 100` — процент уклона группы со знаком. |
+| `curr` | `%.3f` | Пройденное расстояние от начала группы до текущей точки. |
+| `currUnit` | `%s` | Подпись единицы для `curr`. |
+| `length` | `%.2f` | Длина группы (`distanceDelta`). |
+| `lengthUnit` | `%s` | Подпись единицы для `length`. |
+| `height` | `%.0f` | Перепад высоты группы (`elevationDelta`), со знаком. |
+| `heightUnit` | `%s` | Подпись единицы для `height`. |
+| `ele` | `%.0f` | Высота текущей точки. |
+| `eleUnit` | `%s` | Подпись единицы высоты. |
+| `eleCurr` | `%.1f` | Модуль изменения высоты от начала группы до текущей точки. |
+| `up` | `%.0f` | Накопленный набор высоты атома (`eleUp`). |
+| `down` | `%.0f` | Накопленный сброс высоты атома (`abs(eleDown)`), без знака минус. |
+
+### Рисование
+
+1. Нет атома или нет группы — кадр остаётся пустым.
+2. Значения собираются и передаются в `ctx.template.makeText(...)`.
+3. Включается сглаживание, устанавливаются шрифт (`ctx.text.toFont(ctx.scale)`) и цвет (`ctx.text.color.value`).
+4. Текст выводится `ctx.textAlign.drawText(g, text, ctx.width, ctx.height)` — одной строкой, без переноса.
 
 ## Особенности и ограничения
 
-- **Зависит от БД плагина.** Без записанных slope-групп (`VelitaskPlagin.onSourceImported` не отрабатывал — например, source без slope-сенсора, или БД ещё не мигрирована) индикатор ничего не рисует.
-- **`SlopeAtomProperty` не имеет встроенного `"slope"` manager'а** — добавлен через init-блок индикатора, чтобы можно было звать `queryAtom("slope", ...)`. Это namespace для возможных будущих manager'ов с другой логикой запроса.
-- **Шаблон с 14 переменными.** В скине `short` большая часть переменных не используется — но они всегда формируются в render() (можно оптимизировать lazy-расчётом, если потребуется).
-- Нет sensor → нет группа → нет показа: индикатор не показывает placeholder, как и `DistanceTextIndicator`.
-
-[javadoc-SlopeAtomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SlopeAtomProperty.html
-[javadoc-SlopeSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/SlopeSensorAtom.html
-[javadoc-PluginDatabase]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/db/PluginDatabase.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-MeasurementProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/measurement/MeasurementProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-
-
-
-
-
+- **Зависимость от групп.** Если для сенсора нет записей в `slope_groups` (источник импортирован до появления плагина или без сенсора уклона), индикатор ничего не рисует.
+- **Однострочный текст.** Перенос строк шаблоном не поддерживается; длинный текст может выйти за границы слоя.
+- **Переменные `up` и `down`** берутся из накопленных значений атома, а не из группы, и отдельной переменной единицы не имеют: в подробном скине используется `{eleUnit}`.
+- **Разные единицы у `curr` и `length`.** Единица каждой величины подбирается отдельно, поэтому подписи `currUnit` и `lengthUnit` могут отличаться.
+- **Знак `pc` и `height`.** На спуске обе величины отрицательны; `eleCurr` и `down` всегда положительны.
+- **Смена скина** перезаписывает шаблон текста; ранее введённый собственный шаблон теряется.

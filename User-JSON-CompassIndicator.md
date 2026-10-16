@@ -1,10 +1,10 @@
 # Compass JSON
 
-[Back to list](User-JSON) | [Indicator page](User-CompassIndicator) | [Russian](RU-User-JSON-CompassIndicator)
+[Back to list](User-JSON) | [Indicator page](User-CompassIndicator) | [Русский](RU-User-JSON-CompassIndicator)
 
 ## Purpose
 
-This page describes the JSON template for the `compass` indicator for manual `.vttp` editing.
+This page describes the JSON template of the `compass` indicator for manual editing of `.vttp`. The indicator draws a compass rose rotated to the direction of movement.
 
 ## Full Template
 
@@ -28,7 +28,7 @@ This page describes the JSON template for the `compass` indicator for manual `.v
 
 ### Geo
 
-Selects the GPS sensor.
+The GPS sensor choice ("Geo"). An empty object means the sensor is picked automatically when the indicator is added to a project.
 
 ```json
 {
@@ -38,12 +38,12 @@ Selects the GPS sensor.
 
 | Field | Values | What it does |
 |---|---|---|
-| sourceId | source id in the project | In a real Mixel, selects the data source. It may be omitted in a template. |
-| sensorId | sensor id in the source | In a real Mixel, selects the concrete sensor. It may be omitted in a template. |
+| `sourceId` | source id in the project | In a real project it points to the source. It is not specified in a hand-written template. |
+| `sensorId` | sensor id in the source | In a real project it points to the GPS sensor. It is not specified in a hand-written template. |
 
 ### bodyColor
 
-Changes the body fill color.
+The body color ("Body color").
 
 ```json
 {
@@ -53,14 +53,14 @@ Changes the body fill color.
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` is fully transparent, `255` is opaque. |
 
 ### ringColor
 
-Changes the ring and ticks.
+The color of the ring and the tick marks ("Ring color").
 
 ```json
 {
@@ -70,14 +70,14 @@ Changes the ring and ticks.
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` is fully transparent, `255` is opaque. |
 
 ### needleNorthColor
 
-Changes the north side of the needle.
+The color of the north part of the needle ("North needle").
 
 ```json
 {
@@ -87,14 +87,14 @@ Changes the north side of the needle.
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` is fully transparent, `255` is opaque. |
 
 ### needleSouthColor
 
-Changes the south side of the needle.
+The color of the south part of the needle ("South needle").
 
 ```json
 {
@@ -104,17 +104,7 @@ Changes the south side of the needle.
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
-
-
-
-
-
-
-
-
-
-
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` is fully transparent, `255` is opaque. |

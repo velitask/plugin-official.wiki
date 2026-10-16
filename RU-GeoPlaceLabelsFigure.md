@@ -1,6 +1,6 @@
 # GeoPlaceLabelsFigure
 
-[Вверх](RU-Code) | [Предыдущий](RU-GeoPlaceBoundaryFigure) | [Следующий](RU-MillimetersChart) | [English](GeoPlaceLabelsFigure)
+[Вверх](RU-Code) | [Предыдущий](RU-GeoPlaceBoundaryFigure) | [Следующий](RU-SlopeDetector) | [English](GeoPlaceLabelsFigure)
 
 ## Полный исходник с краткими пояснениями
 
@@ -20,9 +20,6 @@ import com.velitask.sdk.properties.MapPlacesProperty;
 import com.velitask.sdk.properties.PropertyGroup;
 import com.velitask.sdk.properties.SizeProperty;
 import com.velitask.sdk.properties.VisibleProperty;
-import com.velitask.sdk.vector.OSMDataTypes;
-import com.velitask.sdk.vector.OSMFeature;
-import com.velitask.sdk.vector.OSMVectorTile;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -37,41 +34,46 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.abricos.geo.GeoUtils;
+import org.abricos.geo.vector.Feature;
+import org.abricos.geo.vector.VectorDataTypes;
+import org.abricos.geo.vector.VectorTile;
 
-/*
- * Figure для GeoMapIndicator: подписи (названия) населённых пунктов на карте.
- * Текст рисуется с обводкой (halo). В 3D-режиме (tilt > 0) работает «эффект дали»:
- * надписи дальше от наблюдателя визуально уменьшаются.
- */
+/* Фигура «Надписи населённых пунктов»: названия городов, посёлков, сёл и деревень. */
 public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
+    /* Имя фигуры (поле type в JSON фигуры). */
     public static final String NAME = "placeLabels";
 
+    /* Префикс ключей локализации. */
     private static final String KEY = GeoMapIndicator.KEY + "." + NAME;
 
-    /* Векторные тайлы place грузятся максимум до zoom 12; выше — overzoom. */
+    /* Данные пунктов есть до зума 12; выше берётся тайл зума 12. */
     private static final int MAX_DATA_ZOOM = 12;
 
-    /* Параметры эффекта дали (линейная перспектива по вертикали кадра). */
+    /* Параметры масштабирования подписей по глубине при 3D-наклоне. */
     private static final double DEPTH_STRENGTH = 0.88;
     private static final double MIN_DEPTH_SCALE = 0.4;
     private static final double MAX_DEPTH_SCALE = 1.6;
 
+    /* Базовый шрифт подписей; размер задаётся свойствами. */
     private static final Font BASE_FONT = new Font("SansSerif", Font.BOLD, 12);
 
-    /* Источник нод place по подтипам (city/town/village/hamlet). */
+    /* Источник точек населённых пунктов; в JSON не сохраняется. */
     private final MapPlacesProperty mPlaces = new MapPlacesProperty();
 
+    /* Имя свойства цвета текста. */
     private static final String TEXT_COLOR = "textColor";
+    /* Цвет текста подписи, по умолчанию (30, 30, 30). */
     private final ColorProperty mTextColor = new ColorProperty(
             new Color(30, 30, 30), TEXT_COLOR, localized(KEY + "." + TEXT_COLOR + ".title"));
 
-    /* Цвет обводки (halo) вокруг текста — для читаемости на любом фоне. */
+    /* Имя свойства цвета обводки. */
     private static final String HALO_COLOR = "haloColor";
+    /* Цвет обводки (ореола) текста, по умолчанию белый. */
     private final ColorProperty mHaloColor = new ColorProperty(
             Color.WHITE, HALO_COLOR, localized(KEY + "." + HALO_COLOR + ".title"));
 
-    /* Базовый размер шрифта, 8..72, дефолт 16. */
+    /* Базовый размер шрифта: 8..72, по умолчанию 16. */
     private final SizeProperty mFontSize = new SizeProperty() {
         {
             setRange(8, 72);
@@ -83,7 +85,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /* Точка-маркер у подписи (по умолчанию выкл). */
+    /* Точечный маркер возле подписи; по умолчанию выключен. */
     private final VisibleProperty mShowMarker = new VisibleProperty() {
         {
             setDefault(false);
@@ -101,10 +103,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /*
-     * По каждому типу НП: тогл показа, порог zoom (с какого уровня показывать) и
-     * delta — размер надписи в процентах от базового шрифта.
-     */
+    /* По три свойства на тип пункта: показывать, с какого зума, размер в процентах от базового (города 100%, посёлки 85%, сёла 72%, деревни 62%). */
     private final VisibleProperty mCityShow = showToggle("cityShow", true);
     private final SizeProperty mCityZoom = zoomSpinner("cityZoom", 8);
     private final SizeProperty mCityDelta = deltaSpinner("cityDelta", 100);
@@ -121,6 +120,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     private final SizeProperty mHamletZoom = zoomSpinner("hamletZoom", 14);
     private final SizeProperty mHamletDelta = deltaSpinner("hamletDelta", 62);
 
+    /* Фабрика включателей. */
     private VisibleProperty showToggle(String name, boolean def) {
         return new VisibleProperty() {
             {
@@ -140,7 +140,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         };
     }
 
-    /* Спиннер порога zoom (1..19). */
+    /* Фабрика порогов зума: диапазон 1..19. */
     private SizeProperty zoomSpinner(String name, int def) {
         return new SizeProperty() {
             {
@@ -164,7 +164,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         };
     }
 
-    /* Спиннер размера надписи в процентах (10..300). */
+    /* Фабрика процентов размера: диапазон 10..300. */
     private SizeProperty deltaSpinner(String name, int def) {
         return new SizeProperty() {
             {
@@ -199,6 +199,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Состав и порядок сохраняемых свойств. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mTextColor, mHaloColor, mFontSize, mShowMarker,
@@ -210,6 +211,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Все настройки в группе внешнего вида; размеры и зумы — счётчики. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextColor, PropertyGroup.APPEARANCE);
         config.set(mHaloColor, PropertyGroup.APPEARANCE);
@@ -226,12 +228,8 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /*
-     * Render: собрать нужные типы по zoom-порогам; загрузить ноды place в видимом
-     * прямоугольнике; отсортировать по важности; рисовать подписи с halo, отсекая
-     * пересечения, с учётом delta-размера и эффекта дали.
-     */
     @Override
+    /* Собирает пункты в видимой области и рисует подписи без наложений. */
     public void render(GeoFigureContext baseCtx) {
         LabelsContext ctx = (LabelsContext) baseCtx;
         if (ctx.zoom == null) {
@@ -239,25 +237,25 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
         int z = ctx.zoom.getLevel();
 
-        /* Какие типы НП показываем на текущем zoom (тогл + порог зума). */
+        /* Типы пунктов, включённые и разрешённые текущим зумом. */
         Set<String> required = new LinkedHashSet<>();
         if (ctx.cityShow && z >= ctx.cityZoom) {
-            required.add(OSMDataTypes.CITY);
+            required.add(VectorDataTypes.CITY);
         }
         if (ctx.townShow && z >= ctx.townZoom) {
-            required.add(OSMDataTypes.TOWN);
+            required.add(VectorDataTypes.TOWN);
         }
         if (ctx.villageShow && z >= ctx.villageZoom) {
-            required.add(OSMDataTypes.VILLAGE);
+            required.add(VectorDataTypes.VILLAGE);
         }
         if (ctx.hamletShow && z >= ctx.hamletZoom) {
-            required.add(OSMDataTypes.HAMLET);
+            required.add(VectorDataTypes.HAMLET);
         }
         if (required.isEmpty()) {
             return;
         }
 
-        /* Видимый прямоугольник карты в тайлах (с запасом на overscan). */
+        /* Диапазон тайлов вокруг центра карты по радиусу диагонали кадра. */
         double cx = ctx.centerPx;
         double cy = ctx.centerPy;
         double extra = Math.max(0.05, ctx.indicator.extraScale);
@@ -272,16 +270,19 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
+        /* Размеры маркера, зазора и ореола зависят от масштаба слоя. */
         int markerR = Math.max(2, (int) Math.round(3 * ctx.scale));
         int gap = markerR + Math.max(2, (int) Math.round(3 * ctx.scale));
         int haloO = Math.max(1, (int) Math.round(1.5 * ctx.scale));
 
+        /* Номер тайла данных со сдвигом на зумах выше 12. */
         int dataZoom = Math.min(z, MAX_DATA_ZOOM);
         int shift = z - dataZoom;
 
+        /* Сбор пунктов из тайлов: дубликаты по id и безымянные отбрасываются. */
         Set<Long> requested = new HashSet<>();
         Set<String> seen = new HashSet<>();
-        List<OSMFeature> places = new ArrayList<>();
+        List<Feature> places = new ArrayList<>();
         for (int tx = xMin; tx <= xMax; tx++) {
             for (int ty = yMin; ty <= yMax; ty++) {
                 int px = tx >> shift;
@@ -290,16 +291,14 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 if (!requested.add(pkey)) {
                     continue;
                 }
-                /* В preview — неблокирующий запрос; иначе *Blocking с таймаутом. */
-                OSMVectorTile tile = ctx.indicator.player.isPreview
+                VectorTile tile = ctx.indicator.player.isPreview
                         ? mPlaces.getPlaces(dataZoom, px, py, required)
                         : mPlaces.getPlacesBlocking(dataZoom, px, py, required, 5_000);
-                List<OSMFeature> feats = tile.getFeatures();
+                List<Feature> feats = tile.getFeatures();
                 if (feats == null) {
                     continue;
                 }
-                for (OSMFeature f : feats) {
-                    /* Дедуп по id + отброс безымянных. */
+                for (Feature f : feats) {
                     if (f.getId() != null && !seen.add(f.getId())) {
                         continue;
                     }
@@ -310,13 +309,12 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 }
             }
         }
-        /* Сортировка по важности: город → посёлок → село → деревня. */
+        /* Крупные пункты (город → деревня) размещаются первыми и вытесняют мелкие. */
         places.sort(Comparator.comparingInt(f -> rank(f.getSubtype())));
 
-        /* Уже занятые подписями прямоугольники — для отсечения наложений. */
+        /* Расстановка подписей: подпись пропускается, если её рамка пересекает уже размещённую. */
         List<Rectangle> placed = new ArrayList<>();
-        for (OSMFeature f : places) {
-            /* delta — размер этого типа НП в процентах от базового шрифта. */
+        for (Feature f : places) {
             int deltaPct = deltaFor(ctx, f.getSubtype());
             double fs = Math.max(6, ctx.fontSize * ctx.scale * deltaPct / 100.0);
             g.setFont(BASE_FONT.deriveFont((float) fs));
@@ -325,15 +323,10 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
             Point2D.Double p = ctx.toScreen(f.lat(), f.lon());
             int px = (int) p.x;
             int py = (int) p.y;
-            /* Отсечение далеко за кадром. */
             if (px < -200 || py < -200 || px > ctx.width + 200 || py > ctx.height + 200) {
                 continue;
             }
             String name = f.getName();
-            /*
-             * Эффект дали: масштаб надписи (не шрифта) по её вертикали в кадре.
-             * Выше «точки просмотра» (дальше в 3D) — меньше. В 2D ds == 1.
-             */
             double ds = depthScale(ctx, py);
             int w = fm.stringWidth(name);
             int sw = (int) Math.round(w * ds);
@@ -359,7 +352,6 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 g.setColor(ctx.haloColor);
                 g.drawOval(px - markerR, py - markerR, markerR * 2, markerR * 2);
             }
-            /* Масштабируем именно надпись (translate+scale), не размер шрифта. */
             Graphics2D gp = (Graphics2D) g.create();
             try {
                 gp.translate(px, labelY);
@@ -371,11 +363,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /*
-     * Эффект дали: коэффициент масштаба надписи по её Y в кадре. Активен только в
-     * 3D (tilt > 0): надписи выше anchor-линии (дальше в перспективе) уменьшаются,
-     * size ~ 1/(1 + factor). Результат зажат в [MIN..MAX]_DEPTH_SCALE.
-     */
+    /* При наклоне подписи вдали уменьшаются, вблизи увеличиваются (0,4..1,6). */
     private static double depthScale(LabelsContext ctx, int py) {
         double tilt = ctx.indicator.tiltRad;
         if (tilt <= 0.01) {
@@ -388,7 +376,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         return Math.max(MIN_DEPTH_SCALE, Math.min(MAX_DEPTH_SCALE, s));
     }
 
-    /* delta-процент размера надписи по типу НП. */
+    /* Процент размера по типу пункта. */
     private static int deltaFor(LabelsContext ctx, String subtype) {
         if (subtype == null) {
             return 100;
@@ -407,7 +395,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /* Порядок важности типа НП для сортировки/приоритета подписей. */
+    /* Порядок значимости типов. */
     private static int rank(String subtype) {
         if (subtype == null) {
             return 4;
@@ -426,7 +414,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /* Текст с обводкой: halo 8 смещениями вокруг + основной текст поверх. */
+    /* Текст с ореолом: сначала цветом ореола со сдвигами, затем основным цветом. */
     private static void drawHaloText(Graphics2D g, String s, int x, int y,
             Color halo, Color text, int o) {
         g.setColor(halo);
@@ -442,11 +430,12 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Создание контекста по контексту индикатора. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         return new LabelsContext((GeoMapIndicator.GeoMapContext) indCtx);
     }
 
-    /* Контекст со снимками всех свойств на момент создания. */
+    /* Контекст фигуры: значения свойств на кадре. */
     public class LabelsContext extends GeoFigureContext {
 
         public final Color textColor;
@@ -469,23 +458,23 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
         public LabelsContext(GeoMapIndicator.GeoMapContext indCtx) {
             super(indCtx);
-            textColor = mTextColor.createContext().value;
-            haloColor = mHaloColor.createContext().value;
-            fontSize = mFontSize.createContext().value;
-            showMarker = mShowMarker.createContext().value;
+            textColor = mTextColor.get(indCtx);
+            haloColor = mHaloColor.get(indCtx);
+            fontSize = mFontSize.get(indCtx);
+            showMarker = mShowMarker.get(indCtx);
 
-            cityShow = mCityShow.createContext().value;
-            cityZoom = mCityZoom.createContext().value;
-            cityDelta = mCityDelta.createContext().value;
-            townShow = mTownShow.createContext().value;
-            townZoom = mTownZoom.createContext().value;
-            townDelta = mTownDelta.createContext().value;
-            villageShow = mVillageShow.createContext().value;
-            villageZoom = mVillageZoom.createContext().value;
-            villageDelta = mVillageDelta.createContext().value;
-            hamletShow = mHamletShow.createContext().value;
-            hamletZoom = mHamletZoom.createContext().value;
-            hamletDelta = mHamletDelta.createContext().value;
+            cityShow = mCityShow.get(indCtx);
+            cityZoom = mCityZoom.get(indCtx);
+            cityDelta = mCityDelta.get(indCtx);
+            townShow = mTownShow.get(indCtx);
+            townZoom = mTownZoom.get(indCtx);
+            townDelta = mTownDelta.get(indCtx);
+            villageShow = mVillageShow.get(indCtx);
+            villageZoom = mVillageZoom.get(indCtx);
+            villageDelta = mVillageDelta.get(indCtx);
+            hamletShow = mHamletShow.get(indCtx);
+            hamletZoom = mHamletZoom.get(indCtx);
+            hamletDelta = mHamletDelta.get(indCtx);
         }
     }
 }
@@ -493,27 +482,21 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
 ## Назначение
 
-`GeoPlaceLabelsFigure` — figure для [`GeoMapIndicator`](RU-GeoMapIndicator), рисующая подписи (названия) населённых пунктов на карте. Текст выводится с обводкой (halo), чтобы читаться на любом фоне. В 3D-режиме карты надписи дальних НП визуально уменьшаются за счёт эффекта дали. Подписи отсекаются по наложению — на карту попадают только непересекающиеся, в порядке важности типа НП.
+`GeoPlaceLabelsFigure` подписывает на карте города, посёлки, села и деревни названиями из векторных данных. Подписи не накладываются друг на друга, крупные пункты имеют приоритет, а на небольших масштабах мелкие типы скрываются. Поддерживается только в [GeoMapIndicator](RU-GeoMapIndicator) и по умолчанию не добавляется.
 
 ## Как работает
 
-**Данные.** Векторный источник [`MapPlacesProperty`][javadoc-MapPlacesProperty] — ноды `place` по подтипам city/town/village/hamlet. Тайлы запрашиваются по `dataZoom = min(zoom, 12)` с overzoom выше; в preview — неблокирующий `getPlaces`, при финальном рендере — `getPlacesBlocking` с таймаутом 5с. Из каждого [`OSMFeature`][javadoc-OSMFeature] берутся `lat()/lon()`, `getName()`, `getSubtype()`, `getId()`. Размеры кадра, `extraScale`, `tiltRad`, `anchorOffsetY` читаются из [`GeoMapContext`](RU-GeoMapIndicator).
+**Данные.** Через `MapPlacesProperty` запрашиваются тайлы `VectorTile` с точками `Feature` (подтипы `city`, `town`, `village`, `hamlet`; имя берётся из `getName()`). Данные есть до зума 12; на более высоких зумах индекс тайла сдвигается. Какие тайлы нужны, определяется по центру карты (`centerPx`, `centerPy`), радиусу диагонали кадра и `extraScale` индикатора. В предпросмотре тайлы берутся из кэша без ожидания, при экспорте — с ожиданием до 5 секунд.
 
-**Настройки.** [`ColorProperty`][javadoc-ColorProperty] текста и обводки; [`SizeProperty`][javadoc-SizeProperty] базового шрифта (8..72, дефолт 16); тогл `showMarker` (точка у подписи). Для каждого из четырёх типов НП — три параметра: тогл «показывать», порог zoom «с какого зума» (city 8, town 10, village 12, hamlet 14) и delta «размер, %» — масштаб надписи относительно базового шрифта (city 100, town 85, village 72, hamlet 62). Все значения снимаются в `LabelsContext` на момент рендера.
+**Настройки.** В JSON фигуры сохраняются 16 свойств: `textColor`, `haloColor`, `size`, `showMarker` и для каждого из типов `city`, `town`, `village`, `hamlet` тройка `…Show`, `…Zoom`, `…Delta`. Пункт участвует, если его `…Show` включён и зум карты не ниже `…Zoom`. Размер подписи равен `size × scale × …Delta / 100`, но не меньше 6 пикселей.
 
-**Рисование.** По zoom-порогам формируется набор `required` типов (если пуст — выход). Загружаются ноды place в видимом прямоугольнике карты, дедуп по `getId()`, безымянные отбрасываются. Список сортируется по важности (`rank`: город→посёлок→село→деревня). Для каждой подписи вычисляется размер шрифта с учётом delta и canvas-scale, экранная позиция через [`GeoFigureContext.toScreen`](RU-GeoFigureContext), коэффициент эффекта дали `ds`, и габаритный прямоугольник. Пересекающиеся с уже размещёнными подписи пропускаются. Текст рисуется через `translate + scale(ds)` с halo-обводкой (8 смещений вокруг).
+**Рисование.** Пункты сортируются по значимости (город, посёлок, село, деревня). Каждый переводится методом `toScreen(lat, lon)` ([GeoFigureContext](RU-GeoFigureContext)); точки дальше 200 пикселей за краем кадра пропускаются. Прямоугольник подписи сравнивается с уже размещёнными, при пересечении подпись не рисуется. При наклоне размер подписи масштабируется функцией `depthScale`. Текст рисуется с ореолом толщиной около 1,5 × `scale`; при `showMarker` рядом ставится точка цвета текста с обводкой цвета ореола, а подпись смещается выше.
 
 ## Особенности и ограничения
 
-- **Эффект дали (линейная перспектива).** Активен только в 3D (`tiltRad > 0`); в 2D коэффициент `ds = 1`. Размер надписи `~ 1/(1 + factor)`, где `factor` растёт с удалением точки выше anchor-линии (`height/2 + anchorOffsetY`) в кадре. Масштабируется сама надпись (через `translate + scale`), а не размер шрифта — поэтому halo и метрики масштабируются согласованно. Результат зажат в диапазоне `[0.4 .. 1.6]`.
-- **Delta по типам НП** задаёт относительный размер подписей: крупные города крупнее деревень даже при одном базовом шрифте. Дефолты: city 100%, town 85%, village 72%, hamlet 62%; диапазон 10..300%.
-- **Порог zoom по типам** — каждый тип появляется не раньше своего zoom-уровня; ниже порога надписи этого типа не запрашиваются вовсе.
-- **Отсечение наложений.** Подписи размещаются жадно в порядке важности: более важная (город) занимает место первой, пересекающиеся менее важные пропускаются. Это даёт чистую карту без «мешанины» подписей.
-- **Маркер опционален.** При `showMarker` рисуется точка с halo, а подпись смещается выше точки; без маркера подпись центрируется по позиции ноды.
-- **Halo — простая 8-смещённая обводка** (не настоящий outline-шрифт): дёшево и читаемо, но на очень больших размерах может выглядеть грубее настоящей обводки.
-- **Без позиции работает.** В отличие от `GeoPlaceBoundaryFigure`, подписи не привязаны к текущей геопозиции — показываются все НП в кадре.
-
-[javadoc-MapPlacesProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapPlacesProperty.html
-[javadoc-OSMFeature]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/vector/OSMFeature.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-SizeProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SizeProperty.html
+- Подписи не поворачиваются вместе с картой: при повороте карты текст остаётся горизонтальным.
+- При большом количестве пунктов часть подписей пропадает из-за пересечений; это нормальное поведение, а не ошибка данных.
+- Пункты без названия не рисуются.
+- Если все типы выключены или зум ниже всех порогов, фигура ничего не делает.
+- Без внешних векторных данных подписей не будет, ошибка при этом не показывается.
+- Прозрачность не настраивается: цвета текста и ореола рисуются с альфой, заданной в самих цветах.

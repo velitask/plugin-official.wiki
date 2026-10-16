@@ -1,14 +1,15 @@
 # CompassIndicator
 
-[Up](Code) | [Previous](VideoIndicator) | [Next](LineIndicator) | [Русский](RU-CompassIndicator)
+[Up](Code) | [Previous](GeoMapIndicator) | [Next](RectangleIndicator) | [Русский](RU-CompassIndicator)
 
-## Full source code with brief explanations
+## Full source with short comments
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [CompassIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/CompassIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [CompassIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/CompassIndicator.java): production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -26,51 +27,51 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Compass: SVG image with a needle rotating by track bearing.
- * Bearing is calculated from the geo sensor (latDelta, lonDelta) — direction
- * of movement, not magnetic north (magnetic declination is not accounted for).
- */
 public class CompassIndicator extends Indicator {
 
+    /* Indicator name; the full layer name in JSON: com.velitask.plagin.official.compass. */
     public static final String NAME = "compass";
 
+    /* Prefix of the indicator's localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Geo data source — atoms with latDelta/lonDelta are needed for bearing. */
+    /* Geo sensor: the direction of movement is taken from it. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
-    /* Color of the compass body (background circle). */
+    /* Body color (223344 by default). */
     private static final String BODY_COLOR = "bodyColor";
     private final ColorProperty mBodyColor = new ColorProperty(
-            new Color(0x22, 0x33, 0x44), BODY_COLOR,
-            localized(KEY + "." + BODY_COLOR + ".title"));
+            new Color(0x22, 0x33, 0x44),
+            BODY_COLOR,
+            localized(KEY + "." + BODY_COLOR + ".title")
+    );
 
-    /* Color of the outer ring + tick marks. */
+    /* Color of the ring and tick marks (white by default). */
     private static final String RING_COLOR = "ringColor";
     private final ColorProperty mRingColor = new ColorProperty(
-            Color.WHITE, RING_COLOR,
-            localized(KEY + "." + RING_COLOR + ".title"));
+            Color.WHITE,
+            RING_COLOR,
+            localized(KEY + "." + RING_COLOR + ".title")
+    );
 
-    /* North needle color. */
+    /* Color of the north part of the needle (CC3333 by default). */
     private static final String NEEDLE_NORTH_COLOR = "needleNorthColor";
     private final ColorProperty mNeedleNorthColor = new ColorProperty(
-            new Color(0xcc, 0x33, 0x33), NEEDLE_NORTH_COLOR,
-            localized(KEY + "." + NEEDLE_NORTH_COLOR + ".title"));
+            new Color(0xcc, 0x33, 0x33),
+            NEEDLE_NORTH_COLOR,
+            localized(KEY + "." + NEEDLE_NORTH_COLOR + ".title")
+    );
 
-    /* South needle color. */
+    /* Color of the south part of the needle (DDDDDD by default). */
     private static final String NEEDLE_SOUTH_COLOR = "needleSouthColor";
     private final ColorProperty mNeedleSouthColor = new ColorProperty(
-            new Color(0xdd, 0xdd, 0xdd), NEEDLE_SOUTH_COLOR,
-            localized(KEY + "." + NEEDLE_SOUTH_COLOR + ".title"));
+            new Color(0xdd, 0xdd, 0xdd),
+            NEEDLE_SOUTH_COLOR,
+            localized(KEY + "." + NEEDLE_SOUTH_COLOR + ".title")
+    );
 
-    /*
-     * SVG compass with bindings:
-     *   .body — fill mBodyColor;
-     *   .ring and .tick — stroke mRingColor (same color);
-     *   .needle-n — fill mNeedleNorthColor;
-     *   .needle-s — fill mNeedleSouthColor.
-     */
+    /* SVG of the compass rose: the property colors are applied to elements by CSS selectors. */
+    /* This property is not saved to JSON and is not shown in the panel. */
     private final SvgProperty mCompassSvg = new SvgProperty("CompassSvg", "svg/compass.svg")
             .bind(".body", "fill", mBodyColor)
             .bind(".ring", "stroke", mRingColor)
@@ -78,13 +79,28 @@ public class CompassIndicator extends Indicator {
             .bind(".needle-n", "fill", mNeedleNorthColor)
             .bind(".needle-s", "fill", mNeedleSouthColor);
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Initial layout: top-right, 50/50 margin, size 200x200. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Default maket: top right, layer 200 x 200. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -93,11 +109,13 @@ public class CompassIndicator extends Indicator {
     }
 
     @Override
+    /* Only the sensor and the four colors are saved and shown. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mGeoSensor, mBodyColor, mRingColor, mNeedleNorthColor, mNeedleSouthColor};
     }
 
     @Override
+    /* The colors are shown in the "Appearance" group. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mBodyColor, PropertyGroup.APPEARANCE);
         config.set(mRingColor, PropertyGroup.APPEARANCE);
@@ -105,12 +123,8 @@ public class CompassIndicator extends Indicator {
         config.set(mNeedleSouthColor, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Two built-in skins:
-     *   dark — dark body + light ring + bright red north needle;
-     *   brass — brass tones (copper body, sandy ring, burgundy needle).
-     */
     @Override
+    /* Skins change all four colors at once. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("dark", localized(KEY + ".skin.dark"))
@@ -128,52 +142,46 @@ public class CompassIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: calculates bearing from the latest deltatime, draws SVG with rotation.
-     * Without an atom, bearing = 0 (needle points upward).
-     */
     @Override
+    /* Rendering of a single frame. */
     public void render(IndicatorContext indicatorContext) {
         CompassContext ctx = (CompassContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
+        /* Without data the needle points north (bearing 0). */
         double bearing = 0;
-        long rawTime = mGeoSensor.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mGeoSensor.clampToSensorRange(rawTime);
-        }
-        GeoSensorAtom atom = mGeoSensor.queryAtom(rawTime);
+        GeoSensorAtom atom = ctx.geoSensor.queryAtom();
         if (atom != null) {
-            /*
-             * Bearing from the direction vector (latDelta, lonDelta) at latitude lat.
-             * This is direction of movement (track bearing), not magnetic.
-             */
+            /* The bearing is calculated from the coordinate increments and the latitude. */
             bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
         }
 
-        /* Square inscribed size with centering in the layer. */
+        /* The compass is square and is centered in the layer. */
         int size = Math.min(ctx.width, ctx.height);
         int x = (ctx.width - size) / 2;
         int y = (ctx.height - size) / 2;
 
-        /* Render SVG with rotation = bearing. */
+        /* The SVG is rotated by the bearing. */
         ctx.compassSvg.render(g, x, y, size, size, bearing);
     }
 
-    /* Context with prepared SVG context (applies cached color binds). */
+    /* Snapshot of the property values for a single frame. */
     public class CompassContext extends IndicatorContext {
 
+        public final GeoSensorProperty.GeoSensorContext geoSensor;
         public final SvgProperty.SvgContext compassSvg;
 
-        public CompassContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            compassSvg = mCompassSvg.createContext();
+        public CompassContext(FrameContext frame) {
+            super(frame);
+            geoSensor = mGeoSensor.createContext(frame);
+            compassSvg = mCompassSvg.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new CompassContext(player, canvas);
+    /* Creation of the frame context. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new CompassContext(frame);
     }
 
 }
@@ -181,28 +189,26 @@ public class CompassIndicator extends Indicator {
 
 ## Purpose
 
-`CompassIndicator` is a compass showing track movement direction. SVG image with body, ring, ticks, and a two-sided needle (north/south); rotates around the center by bearing. Bearing is calculated from movement direction (delta lat/lon at the current latitude), **not from magnetic north** — magnetic declination is not accounted for.
+`CompassIndicator` draws a round compass rose that rotates according to the bearing of movement. The bearing is calculated from GPS data; the colors of the body, the ring, and the two halves of the needle are configurable.
 
 ## How it works
 
-**Data.** [`GeoSensorProperty`][javadoc-GeoSensorProperty] → [`GeoSensorAtom`][javadoc-GeoSensorAtom] at the current moment. Bearing is computed through `Coordinates.bearing(latDelta, lonDelta, lat)` — a function from `com.velitask.units.coordinates` that accounts for latitude (at high latitudes, a degree of longitude is shorter). Without an atom, bearing = 0 (needle points upward — north).
+**Data.** A `GeoSensorAtom` is requested through `GeoSensorProperty` (`ctx.geoSensor.queryAtom()`). The bearing is calculated as `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)` - from the coordinate increments relative to the previous point and from the current latitude. If there is no atom, the bearing is 0 (the needle points north).
 
-**Settings.** Five properties: geo source and four [`ColorProperty`][javadoc-ColorProperty] values for body / ring (dividing ticks) / needle-north / needle-south. Graphics — one [`SvgProperty`][javadoc-SvgProperty] (`svg/compass.svg`) with five binds (`.body`/`.ring`/`.tick`/`.needle-n`/`.needle-s`) — runtime substitutes current colors into SVG attributes.
+**Settings.** Five properties in the order of `defineProperties()`:
 
-**Drawing.** Square inscribed size (`min(width,height)`) with centering. SVG is rendered through `ctx.compassSvg.render(g, x, y, size, size, bearing)` — the last parameter is rotation in degrees. The SVG itself has static elements (body, ring, ticks) and a rotating needle — rotation is applied to the whole SVG, so ticks rotate too (this is intentional for the "look where you are going" scenario).
+- `Geo` - `GeoSensorProperty`;
+- `bodyColor` - `ColorProperty`, `223344` by default;
+- `ringColor` - `ColorProperty`, white by default;
+- `needleNorthColor` - `ColorProperty`, `CC3333` by default;
+- `needleSouthColor` - `ColorProperty`, `DDDDDD` by default.
+
+All four colors are shown in the `PropertyGroup.APPEARANCE` group. Skins: `dark` and `brass` change all four colors. The `SvgProperty` with the compass graphics (`svg/compass.svg`) is not part of `defineProperties()`: it is not saved and is not shown in the panel. Its selectors tie the properties to the SVG: `.body` (fill) <- `bodyColor`, `.ring` and `.tick` (stroke) <- `ringColor`, `.needle-n` (fill) <- `needleNorthColor`, `.needle-s` (fill) <- `needleSouthColor`.
+
+**Rendering.** The side of the square is `size = min(width, height)`; the square is centered in the layer. The SVG is drawn with `ctx.compassSvg.render(g, x, y, size, size, bearing)`, rotated by the bearing.
 
 ## Features and limitations
 
-- **Bearing is track-bearing, not magnetic.** If magnetic north with declination compensation is needed, that is a separate feature and will require an additional data source.
-- **Without `latDelta/lonDelta` (stationary track, point)** bearing is unstable. On low-speed GPS with noise, the needle jitters.
-- **SVG bind is applied once** at `createContext()`, not every frame. If color changes at runtime (for example through a skin), a new context is needed. This happens automatically because render is called with a fresh context.
-- **Skins change all 4 colors at once** — these are theme presets, not point settings. For fine tuning, edit Color properties manually.
-
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-GeoSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/GeoSensorAtom.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-SvgProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SvgProperty.html
-
-
-
-
+- **Without GPS data** the indicator is still drawn, and the needle points north.
+- **The bearing comes from movement, not from the magnetic field**: it is calculated from the increments of GPS coordinates, not from a compass sensor.
+- **The layer does not have to be square**: the compass is always fitted to the smaller side and centered.

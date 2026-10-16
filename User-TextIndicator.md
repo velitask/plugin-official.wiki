@@ -1,23 +1,25 @@
 # Text
 
-[Back to list](User) | [JSON template](User-JSON-TextIndicator) | [Russian](RU-User-TextIndicator)
+[Back to list](User) | [JSON template](User-JSON-TextIndicator) | [Русский](RU-User-TextIndicator)
 
 ## What it does
 
-Shows an arbitrary caption that you type manually. The text is static: it does not depend on track data and is the same across the whole video. You can configure font, color, and alignment.
+Shows any text you set: a caption, a ride title, an author name. The text does not change over time.
 
-## When to use
+## When to use it
 
-Use it for a video title, route name, trip date, scene caption, or a short comment. It works well as a standalone caption or as a label next to another indicator.
+- For titles and captions in the video.
+- For permanent labels next to data indicators.
 
 ## Settings
 
 | Setting | What it does |
 |---|---|
-| Text | Sets the caption to show. Default is "Text". |
-| Font | Changes the font and color of the caption. |
-| Alignment | Aligns text inside the layer. |
+| Text | The string shown on the screen. The default is "Text". |
+| Font | The name, style, size and color of the text. By default the size is 48 and the color is white. |
+| Text Alignment | The position of the text inside the layer: one of nine (centered by default). |
 
 ## Tips
 
-If the caption is not displayed, check that the text field is not empty: with empty text the indicator draws nothing. For a long caption, increase the layer width so the text fits completely.
+- An empty text cannot be set: instead of an empty string the default value is shown.
+- The text is drawn on one line and does not wrap. For long captions, reduce the font size or enlarge the layer.

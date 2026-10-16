@@ -1,10 +1,10 @@
 # GeoMapIndicator
 
-[Up](Code) | [Previous](SlopeChartIndicator) | [Next](VideoIndicator) | [Русский](RU-GeoMapIndicator)
+[Up](Code) | [Previous](LatLonTextIndicator) | [Next](CompassIndicator) | [Русский](RU-GeoMapIndicator)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [GeoMapIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/GeoMapIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [GeoMapIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/GeoMapIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
@@ -13,6 +13,7 @@ import com.velitask.plugin.official.geo.GeoPlaceBoundaryFigure;
 import com.velitask.plugin.official.geo.GeoPlaceLabelsFigure;
 import com.velitask.plugin.official.geo.GeoPositionFigure;
 import com.velitask.plugin.official.geo.GeoTrackFigure;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -21,7 +22,6 @@ import com.velitask.sdk.data.LandBounds;
 import com.velitask.sdk.db.DataCacheRule;
 import com.velitask.sdk.db.DataParams;
 import com.velitask.sdk.figures.IFigure;
-import com.velitask.sdk.osm.OSMTile;
 import com.velitask.sdk.properties.ArrayProperty;
 import com.velitask.sdk.properties.BorderProperty;
 import com.velitask.sdk.properties.DisplayConfig;
@@ -51,36 +51,29 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 import org.abricos.geo.MapZoom;
+import org.abricos.geo.tile.Tile;
 import org.abricos.geo.tile.TilePixel;
 import org.json.JSONObject;
 
-/*
- * OSM tile map with overlaid figures (place boundaries, track, position, labels).
- * Centered on the current position (from the geo sensor) or on the whole track
- * bounds (fitTrack). Supports background transparency, hiding the map, a rounded
- * border, a 3D view with tilt, rotation by heading / to north / manually, and
- * shifting the "vehicle" into the bottom third of the frame.
- */
 public class GeoMapIndicator extends Indicator {
 
+    /* The indicator name; it is part of the layer identifier and of JSON. */
     public static final String NAME = "geoMap";
 
+    /* The prefix of the localization keys of the indicator and its figures. */
     public static final String KEY = _KEY + "." + NAME;
 
-    /* Map rotation mode: north up / heading up / manual bearing. */
+    /* Rotation mode: north up, heading up, manual. The index is stored in JSON. */
     public enum RotationMode {
         NORTH_UP, HEADING_UP, MANUAL
     }
 
-    /* Where the "vehicle" (position point) is anchored: center or bottom third. */
+    /* Where on the map the current position is: in the center or in the bottom third. The index is stored in JSON. */
     public enum VehicleAnchor {
         CENTER, BOTTOM_THIRD
     }
 
-    /*
-     * Geo data source. For heading computation (HEADING_UP) it requests the track
-     * of points sorted by time, with a cache keyed by parameters.
-     */
+    /* The choice of the geo sensor. The track query returns the track points for the current zoom, by time. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
     {
@@ -92,25 +85,25 @@ public class GeoMapIndicator extends Indicator {
                 .buildList();
     }
 
-    /* OSM tile source (URL template, tile cache). */
+    /* Access to the OSM raster tiles; not saved in JSON. */
     private final MapTilesProperty mTiles = new MapTilesProperty();
 
-    /* Map zoom level, used when fitTrack=false. */
+    /* The map zoom (8..19, 14 by default); locked by "Fit track". */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
-    /* OSM tile transparency 0..100; does not affect figures. */
+    /* The transparency of the map tiles in percent (0..100). */
     private final TransparencyProperty mMapTransparency = new TransparencyProperty();
 
-    /* Whether to show the OSM background. False = empty canvas, figures only. */
+    /* The visibility of the map tiles. The track and the other figures do not depend on it. */
     private final VisibleProperty mShowMap = new VisibleProperty();
 
-    /* Layer border: color, thickness, corner radius. */
+    /* The border around the map: color, thickness, line style and corner radius. */
     private final BorderProperty mBorder = new BorderProperty();
 
-    /* Camera tilt angle for the 3D view, 0..80°. Active only when view3D is on. */
+    /* The tilt angle 0..85, 50 by default; active only when the 3D view is on. */
     private final IntegerProperty mTilt = new IntegerProperty() {
         {
-            setRange(0, 80);
+            setRange(0, 85);
         }
 
         @Override
@@ -129,10 +122,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * 3D view (off by default). Controls the availability of tilt: when turned
-     * off, tilt is disabled. fitTrack ignores 3D.
-     */
+    /* The 3D view switch (off by default); it enables and disables the tilt field. */
     private final VisibleProperty mView3D = new VisibleProperty() {
         {
             setDefault(false);
@@ -166,7 +156,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Fixed map bearing for MANUAL mode, 0..359°. */
+    /* The bearing for the "Manual" mode, 0..359, 0 by default. */
     private final IntegerProperty mManualBearing = new IntegerProperty() {
         {
             setRange(0, 359);
@@ -188,11 +178,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Minimum speed (km/h) to recompute heading in HEADING_UP.
-     * Below the threshold the map holds the last valid bearing — it does not
-     * "spin" from GPS noise while stopped.
-     */
+    /* The minimum speed (km/h, 0..50, 2 by default) at which the bearing is updated in the "Heading up" mode. */
     private final IntegerProperty mMinSpeedKmh = new IntegerProperty() {
         {
             setRange(0, 50);
@@ -214,7 +200,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Vehicle anchor: centered or in the bottom third of the frame. */
+    /* The vehicle anchor: center (default) or bottom third. */
     private final EnumArrayProperty<VehicleAnchor> mVehicleAnchor
             = new EnumArrayProperty<>(VehicleAnchor.class) {
         @Override
@@ -236,10 +222,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Rotation mode. Controls the availability of dependent settings:
-     * manualBearing is active only in MANUAL, minSpeedKmh — only in HEADING_UP.
-     */
+    /* The rotation mode; it enables the manual bearing or the minimum speed depending on the mode. */
     private final EnumArrayProperty<RotationMode> mRotation
             = new EnumArrayProperty<>(RotationMode.class) {
         @Override
@@ -278,11 +261,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Auto-zoom: when enabled, computes a zoom so the whole track fits into the
-     * layer; disables the manual geoZoom. In fitTrack, rotation and 3D are not
-     * applied.
-     */
+    /* "Fit track": show the whole track instead of following the position; locks the zoom. */
     private final FitTrackProperty mFitTrack = new FitTrackProperty() {
         @Override
         public IProperty[] dependents() {
@@ -301,16 +280,17 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Last valid heading — held while stopped. */
+    /* The last valid movement bearing: held while the speed is below the threshold. */
     private double mLastValidBearingDeg = 0;
 
+    /* Enables the manual bearing only for the "Manual" mode, and the speed threshold only for "Heading up". */
     private void applyRotationDependents() {
         RotationMode m = mRotation.get();
         mManualBearing.setEnabled(m == RotationMode.MANUAL);
         mMinSpeedKmh.setEnabled(m == RotationMode.HEADING_UP);
     }
 
-    /* Access from figures: they read this sensor. */
+    /* Access to the geo property for code outside the indicator. */
     public GeoSensorProperty getGeo() {
         return mGeoSensor;
     }
@@ -319,13 +299,28 @@ public class GeoMapIndicator extends Indicator {
         return mFitTrack;
     }
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Initial layout: bottom-left, margins 50/50, size 700x400. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Default maket: a 700×400 layer pinned to the bottom left corner, margin 50. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -334,6 +329,7 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
+    /* The property order; they are saved by name, except mTiles (not a Property). */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mGeoSensor, mTiles, mShowMap, mFitTrack, mGeoZoom, mMapTransparency, mBorder,
@@ -342,6 +338,7 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
+    /* All settings are in the appearance group; the tilt and the manual bearing are sliders. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mShowMap, PropertyGroup.APPEARANCE);
         config.set(mFitTrack, PropertyGroup.APPEARANCE);
@@ -356,13 +353,9 @@ public class GeoMapIndicator extends Indicator {
         config.set(mVehicleAnchor, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Supported figures: settlement boundaries, track, position marker, place
-     * labels. defaultFigures = supportedFigures — all are created by default.
-     * The order defines drawing layers (boundaries at the bottom, labels on top).
-     */
     @Override
     @SuppressWarnings("unchecked")
+    /* The figures the user can add to the map. */
     public Class<? extends IFigure>[] supportedFigures() {
         return (Class<? extends IFigure>[]) new Class<?>[]{
             GeoPlaceBoundaryFigure.class,
@@ -374,21 +367,16 @@ public class GeoMapIndicator extends Indicator {
 
     @Override
     @SuppressWarnings("unchecked")
+    /* The figures added automatically: the track and the position. */
     public Class<? extends IFigure>[] defaultFigures() {
         return (Class<? extends IFigure>[]) new Class<?>[]{
-            GeoPlaceBoundaryFigure.class,
             GeoTrackFigure.class,
-            GeoPositionFigure.class,
-            GeoPlaceLabelsFigure.class
+            GeoPositionFigure.class
         };
     }
 
-    /*
-     * Two built-in skins:
-     *   faded — map shown, but at 60% transparency (overlay on video);
-     *   hidden — map hidden, only figures remain.
-     */
     @Override
+    /* Two skins: "Faded" (the map is visible, transparency 60) and "No map". */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("faded", localized(KEY + ".skin.faded"))
@@ -401,12 +389,8 @@ public class GeoMapIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: draws OSM tiles only. The figures (boundaries, track, position,
-     * labels) are drawn separately by the SDK on top. They read the same context
-     * (center, zoom, rotation, tilt) through GeoMapContext.
-     */
     @Override
+    /* Draws only the tiles and the border; the track, the position and the labels are drawn by the figures. */
     public void render(IndicatorContext indicatorContext) {
         GeoMapContext ctx = (GeoMapContext) indicatorContext;
         Graphics2D g = ctx.graphics;
@@ -422,12 +406,7 @@ public class GeoMapIndicator extends Indicator {
         renderMap(ctx);
     }
 
-    /*
-     * Tile render. Applies mapTransform (rotation + tilt + anchor shift) and
-     * computes the tile range in pixel coordinates. When tilted, it widens the
-     * vertical coverage and culls tiles beyond the "horizon". The rounded border
-     * is implemented via a RoundRectangle clip.
-     */
+    /* Tile drawing: clip to the rounding, the map through mapTransform, then the border. */
     private void renderMap(GeoMapContext ctx) {
         Graphics2D g = ctx.graphics;
         int w = ctx.width, h = ctx.height;
@@ -446,7 +425,7 @@ public class GeoMapIndicator extends Indicator {
         AffineTransform oldTransform = g.getTransform();
         g.transform(ctx.mapTransform);
 
-        /* Half-coverage in world pixels, adjusted for extraScale and tilt. */
+        /* Half of the visible area in map pixels, taking into account the "fit track" scale and the tilt. */
         double invExtra = 1.0 / Math.max(0.0001, ctx.extraScale);
         double halfW = w / 2.0 * invExtra;
         double halfH;
@@ -460,7 +439,6 @@ public class GeoMapIndicator extends Indicator {
         double centerX = ctx.centerPx;
         double centerY = ctx.centerPy;
 
-        /* With rotation/tilt take a circular coverage (hypot), otherwise rectangular. */
         int xIndexMin, yIndexMin, xIndexMax, yIndexMax;
         if (ctx.bearingRad == 0 && ctx.tiltRad == 0) {
             xIndexMin = Math.max(
@@ -479,6 +457,7 @@ public class GeoMapIndicator extends Indicator {
             yIndexMax = (int) Math.floor((centerY + radiusPx) / GeoUtils.TILE_SIZE) + 1;
         }
 
+        /* Tiles above this line (beyond the "horizon" in 3D) are skipped. */
         double horizonCullY = -halfH * 1.5;
 
         Composite oldComp = g.getComposite();
@@ -487,16 +466,15 @@ public class GeoMapIndicator extends Indicator {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
         }
 
+        /* The tile loop: in preview — from the cache without waiting, on export — waiting up to 5 s. */
         int zoomValue = zoom.getLevel();
         for (int tx = xIndexMin; tx <= xIndexMax; tx++) {
             for (int ty = yIndexMin; ty <= yIndexMax; ty++) {
-                /* Cull tiles above the "horizon" in 3D. */
                 double localY = ty * GeoUtils.TILE_SIZE - centerY;
                 if (localY + GeoUtils.TILE_SIZE < horizonCullY) {
                     continue;
                 }
-                /* preview — fast getTile; final — getTileBlocking (waits). */
-                OSMTile tile = ctx.player.isPreview
+                Tile tile = ctx.player.isPreview
                         ? mTiles.getTile(zoomValue, tx, ty)
                         : mTiles.getTileBlocking(zoomValue, tx, ty, 5_000);
                 if (tile == null || tile.getImage() == null) {
@@ -517,7 +495,7 @@ public class GeoMapIndicator extends Indicator {
         drawBorder(g, ctx, w, h, radius);
     }
 
-    /* Layer border on top of the map: straight or rounded. */
+    /* The border is drawn over the map in screen coordinates, without rotation. */
     private static void drawBorder(Graphics2D g, GeoMapContext ctx, int w, int h, int radius) {
         int bw = (int) (ctx.border.thickness * ctx.scale);
         if (bw <= 0) {
@@ -535,16 +513,15 @@ public class GeoMapIndicator extends Indicator {
         }
     }
 
-    /* Result of fitTrack zoom selection: level + extra scale. */
-    private record FitZoom(int intZoom, double extraScale) {}
+    /* The result of the selection: an integer zoom and an extra scale. */
+    private record FitZoom(int intZoom, double extraScale) {
 
+    }
+
+    /* The √2 threshold: the zoom is raised until the track goes beyond the area by more than √2 times. */
     private static final double FIT_THRESHOLD = Math.sqrt(2.0);
 
-    /*
-     * fitTrack zoom selection: finds the maximum level at which the track bounds
-     * still fit into the layer (with a FIT_THRESHOLD tolerance), and tunes the
-     * fractional extraScale so the track fits exactly with a margin.
-     */
+    /* Picks the zoom and the fractional scale so that the track fits with 5% margins (4..40 px). */
     private static FitZoom computeFitZoom(int baseWidth, int baseHeight, LandBounds b) {
         int padding = Math.max(4, Math.min(40,
                 (int) Math.round(Math.min(baseWidth, baseHeight) * 0.05)));
@@ -582,23 +559,19 @@ public class GeoMapIndicator extends Indicator {
         return new FitZoom(intZoom, extra);
     }
 
-    /* Track point window size for heading estimation. */
+    /* The window of track points for computing the movement bearing. */
     private static final int BEARING_WINDOW = 16;
 
-    /*
-     * Heading computation (HEADING_UP): takes a window of BEARING_WINDOW track
-     * points starting from the current time and averages the direction via
-     * TrackBearing.
-     */
-    private double computeHeadingBearing(MapZoom zm, long rawTime) {
-        int actualZoom = mGeoSensor.approximateZoom(zm.getLevel());
-        DataParams params = DataParams.of("sensorId", mGeoSensor.getSensorId())
+    /* The bearing from the next 16 track points after the current time; NaN if there are too few points. */
+    private double computeHeadingBearing(MapZoom zm, GeoSensorProperty.GeoSensorContext position) {
+        int actualZoom = position.approximateZoom(zm.getLevel());
+        DataParams params = DataParams.of("sensorId", position.sensorId)
                 .set("zoom", actualZoom);
-        List<GeoSensorAtom> points = mGeoSensor.queryList("track", params);
+        List<GeoSensorAtom> points = position.queryList("track", params);
         if (points == null || points.size() < 2) {
             return Double.NaN;
         }
-        int from = lowerBoundByTimeRaw(points, rawTime);
+        int from = lowerBoundByTimeRaw(points, position.rawTime);
         if (from >= points.size() - 1) {
             from = points.size() - 2;
         }
@@ -616,7 +589,7 @@ public class GeoMapIndicator extends Indicator {
         return TrackBearing.fromPoints(lats, lons);
     }
 
-    /* Binary search of a track point by time. */
+    /* Binary search for the last point with a time less than t. */
     private static int lowerBoundByTimeRaw(List<GeoSensorAtom> points, long t) {
         int lo = 0;
         int hi = points.size();
@@ -631,7 +604,7 @@ public class GeoMapIndicator extends Indicator {
         return Math.max(0, lo - 1);
     }
 
-    /* Speed estimation from the atom deltas (for the minSpeedKmh threshold). */
+    /* Speed estimate from the atom's coordinate increments and its duration. */
     private static double estimateSpeedKmh(GeoSensorAtom atom) {
         if (atom.duration <= 0) {
             return 0.0;
@@ -644,14 +617,11 @@ public class GeoMapIndicator extends Indicator {
         return distM / seconds * 3.6;
     }
 
-    /*
-     * The context computes the center, zoom, heading, tilt, anchor shift and the
-     * final AffineTransform directly in the constructor. posLat/posLon — the
-     * current position, read by the boundary figures to highlight the "active"
-     * city.
-     */
+    /* The frame context: property values and the computed map geometry, shared by the indicator and the figures. */
     public class GeoMapContext extends IndicatorContext {
 
+        /* Property values on the current frame. */
+        public final GeoSensorProperty.GeoSensorContext position;
         public final IntegerProperty.IntegerContext mapTransparency;
         public final BorderProperty.BorderContext border;
         public final VisibleProperty.BooleanContext showMap;
@@ -663,6 +633,7 @@ public class GeoMapIndicator extends Indicator {
         public final ArrayProperty<RotationMode>.ArrayContext rotation;
         public final ArrayProperty<VehicleAnchor>.ArrayContext vehicleAnchor;
 
+        /* The computed geometry: zoom, center in map pixels, bearing, tilt, vehicle offset, extra scale, position and matrix. */
         public final MapZoom zoom;
         public final double centerPx;
         public final double centerPy;
@@ -675,18 +646,20 @@ public class GeoMapIndicator extends Indicator {
         public final double posLon;
         public final AffineTransform mapTransform;
 
-        public GeoMapContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            fitTrack = mFitTrack.createContext();
-            mapTransparency = mMapTransparency.createContext();
-            border = mBorder.createContext();
-            showMap = mShowMap.createContext();
-            view3D = mView3D.createContext();
-            tilt = mTilt.createContext();
-            manualBearing = mManualBearing.createContext();
-            minSpeedKmh = mMinSpeedKmh.createContext();
-            rotation = mRotation.createContext();
-            vehicleAnchor = mVehicleAnchor.createContext();
+        /* The constructor reads the frame properties and builds the map matrix. */
+        public GeoMapContext(FrameContext frame) {
+            super(frame);
+            position = mGeoSensor.createContext(frame);
+            fitTrack = mFitTrack.createContext(frame);
+            mapTransparency = mMapTransparency.createContext(frame);
+            border = mBorder.createContext(frame);
+            showMap = mShowMap.createContext(frame);
+            view3D = mView3D.createContext(frame);
+            tilt = mTilt.createContext(frame);
+            manualBearing = mManualBearing.createContext(frame);
+            minSpeedKmh = mMinSpeedKmh.createContext(frame);
+            rotation = mRotation.createContext(frame);
+            vehicleAnchor = mVehicleAnchor.createContext(frame);
 
             MapZoom zm = null;
             double cPx = 0;
@@ -694,10 +667,11 @@ public class GeoMapIndicator extends Indicator {
             double br = 0;
             double extra = 1.0;
 
-            if (mGeoSensor.getSensorId() > 0) {
+            /* Without a selected sensor the zoom stays null and nothing is drawn. */
+            if (position.sensorId > 0) {
+                /* "Fit track" mode: the center is the middle of the track bounds, the zoom is picked. */
                 if (fitTrack.value) {
-                    /* fitTrack: center on bounds, auto-select zoom + extraScale. */
-                    LandBounds b = mGeoSensor.queryLandBounds();
+                    LandBounds b = position.queryLandBounds();
                     if (b != null) {
                         FitZoom fz = computeFitZoom(width, height, b);
                         zm = new MapZoom(fz.intZoom());
@@ -708,24 +682,20 @@ public class GeoMapIndicator extends Indicator {
                         cPy = zm.pixelY(centerLat);
                     }
                 } else {
-                    /* Manual mode: center on the current position, zoom from the user. */
-                    long rawTime = mGeoSensor.convertToRawTime(player.time);
-                    if (player.isPreview) {
-                        rawTime = mGeoSensor.clampToSensorRange(rawTime);
-                    }
-                    GeoSensorAtom atom = mGeoSensor.queryAtom(rawTime);
+                    /* Follow mode: the center is the interpolated position at the current moment. */
+                    GeoSensorAtom atom = position.queryAtom();
                     if (atom != null) {
-                        zm = new MapZoom(mGeoZoom.createContext().value);
-                        double lat = atom.calcLat(rawTime);
-                        double lon = atom.calcLon(rawTime);
+                        zm = new MapZoom(mGeoZoom.get(frame));
+                        double lat = atom.calcLat(position.rawTime);
+                        double lon = atom.calcLon(position.rawTime);
                         cPx = zm.pixelX(lon);
                         cPy = zm.pixelY(lat);
 
-                        /* HEADING_UP: recompute heading only above the speed threshold. */
+                        /* The movement bearing is updated only at a speed not below the threshold. */
                         if (rotation.value == RotationMode.HEADING_UP) {
                             double speedKmh = estimateSpeedKmh(atom);
                             if (speedKmh >= minSpeedKmh.value) {
-                                double deg = computeHeadingBearing(zm, rawTime);
+                                double deg = computeHeadingBearing(zm, position);
                                 if (!Double.isNaN(deg)) {
                                     mLastValidBearingDeg = deg;
                                 }
@@ -735,29 +705,26 @@ public class GeoMapIndicator extends Indicator {
                     }
                 }
             }
-            /* Current position for the figures (highlighting the active city). */
+            /* The position for the figures (settlement boundaries); NaN if there is no data. */
             double pLat = Double.NaN;
             double pLon = Double.NaN;
-            if (mGeoSensor.getSensorId() > 0) {
-                long posRawTime = mGeoSensor.convertToRawTime(player.time);
-                if (player.isPreview) {
-                    posRawTime = mGeoSensor.clampToSensorRange(posRawTime);
-                }
-                GeoSensorAtom posAtom = mGeoSensor.queryAtom(posRawTime);
+            if (position.sensorId > 0) {
+                GeoSensorAtom posAtom = position.queryAtom();
                 if (posAtom != null) {
-                    pLat = posAtom.calcLat(posRawTime);
-                    pLon = posAtom.calcLon(posRawTime);
+                    pLat = posAtom.calcLat(position.rawTime);
+                    pLon = posAtom.calcLon(position.rawTime);
                 }
             }
             posLat = pLat;
             posLon = pLon;
 
+            /* Assigning the computed values. */
             zoom = zm;
             centerPx = cPx;
             centerPy = cPy;
             bearingDeg = br;
 
-            /* In fitTrack, rotation and 3D are disabled. */
+            /* In the "Fit track" mode, rotation, tilt and the vehicle offset are disabled. */
             boolean fit = fitTrack.value;
             boolean is3D = !fit && view3D.value;
             double bRad;
@@ -765,19 +732,21 @@ public class GeoMapIndicator extends Indicator {
                 bRad = 0;
             } else {
                 bRad = switch (rotation.value) {
-                    case NORTH_UP -> 0.0;
-                    case MANUAL -> Math.toRadians(manualBearing.value);
-                    case HEADING_UP -> Math.toRadians(br);
+                    case NORTH_UP ->
+                        0.0;
+                    case MANUAL ->
+                        Math.toRadians(manualBearing.value);
+                    case HEADING_UP ->
+                        Math.toRadians(br);
                 };
             }
             bearingRad = bRad;
             tiltRad = is3D ? Math.toRadians(tilt.value) : 0.0;
-            /* BOTTOM_THIRD shifts the center down by 1/6 of the height. */
             anchorOffsetY = (!fit && vehicleAnchor.value == VehicleAnchor.BOTTOM_THIRD)
                     ? height / 6.0 : 0.0;
             extraScale = extra;
 
-            /* Final matrix: translate to anchor → scale → tilt → rotate → translate to center. */
+            /* The map matrix: shift to the center, scale, vertical squeeze for the tilt, rotation, shift of the map center to the origin. */
             AffineTransform t = new AffineTransform();
             t.translate(width / 2.0, height / 2.0 + anchorOffsetY);
             if (extraScale != 1.0) {
@@ -795,8 +764,9 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
-    public GeoMapContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new GeoMapContext(player, canvas);
+    /* Creating the frame context. */
+    public GeoMapContext createContext(FrameContext frame) {
+        return new GeoMapContext(frame);
     }
 
 }
@@ -804,34 +774,24 @@ public class GeoMapIndicator extends Indicator {
 
 ## Purpose
 
-`GeoMapIndicator` is an OSM map layer with a set of figures: settlement boundaries ([`GeoPlaceBoundaryFigure`](GeoPlaceBoundaryFigure)), GPS track ([`GeoTrackFigure`](GeoTrackFigure)), position marker ([`GeoPositionFigure`](GeoPositionFigure)) and place labels ([`GeoPlaceLabelsFigure`](GeoPlaceLabelsFigure)). The map is centered on the current position from [`GeoSensorProperty`][javadoc-GeoSensorProperty] or on the bounds of the whole track (`fitTrack=true` — auto-zoom). It supports tile transparency, hiding the OSM background, a rounded border, a 3D **view** with tilt, map **rotation** (to north / by heading / manually) and shifting the **"vehicle"** into the bottom third of the frame.
+`GeoMapIndicator` is a map on OpenStreetMap tiles that follows the current position from the project's geo sensor (or shows the whole track at once). Figures are drawn on top of the tiles: by default the track and the position marker, and additionally the settlement boundaries and labels. It supports map rotation (north up, heading up, manual), a 3D tilt and shifting the position to the bottom third.
+
+Related pages: [indicator JSON](GeoMapIndicator-JSON), [user description](User-GeoMapIndicator), [user JSON template](User-JSON-GeoMapIndicator). Figures: [GeoFigureContext](GeoFigureContext), [GeoTrackFigure](GeoTrackFigure), [GeoPositionFigure](GeoPositionFigure), [GeoPlaceBoundaryFigure](GeoPlaceBoundaryFigure), [GeoPlaceLabelsFigure](GeoPlaceLabelsFigure).
 
 ## How it works
 
-**Data.** [`GeoSensorProperty`][javadoc-GeoSensorProperty] provides the current position ([`GeoSensorAtom`][javadoc-GeoSensorAtom] with lat/lon, interpolated via `calcLat`/`calcLon`) and the bounds of the whole track via `queryLandBounds()`. For heading computation in "heading up" mode the indicator additionally keeps a `track` query (a window of points sorted by `timeRaw`, cached by parameters). OSM tiles come from [`MapTilesProperty`][javadoc-MapTilesProperty]. The indicator itself draws only the tiles; the figures are drawn by the SDK on top and read the same context.
+**Data.** `GeoSensorProperty` provides a `GeoSensorAtom` with the `lat` / `lon` coordinates and increments. The current point is taken through `position.queryAtom()` and interpolated to the frame moment by the `calcLat(rawTime)` / `calcLon(rawTime)` methods. For the "Fit track" mode, `position.queryLandBounds()` is used — the bounding rectangle of the whole track (`LandBounds`). For the movement bearing, the list of `track` points is requested for the zoom closest to an available one (`approximateZoom`), and 16 points are taken starting from the current time; the bearing is computed by `TrackBearing.fromPoints`. The speed for the threshold is estimated from the atom's `latDelta` / `lonDelta` and `duration`. The tiles come through `MapTilesProperty` (`getTile` in preview, `getTileBlocking` waiting for 5 s on export).
 
-**Settings.** Thirteen properties. Base ones: geo source, tile source, [`VisibleProperty`][javadoc-VisibleProperty] `showMap`, [`FitTrackProperty`][javadoc-FitTrackProperty] (auto-zoom; disables the manual `geoZoom`), [`GeoZoomProperty`][javadoc-GeoZoomProperty], [`TransparencyProperty`][javadoc-TransparencyProperty], [`BorderProperty`][javadoc-BorderProperty] (border color/thickness/rounding). New ones: `view3D` (3D view) and the dependent `tilt` (tilt 0..80°); `rotation` ([`EnumArrayProperty`][javadoc-EnumArrayProperty] of `RotationMode`: `NORTH_UP`, `HEADING_UP`, `MANUAL`) with dependents `manualBearing` (0..359°, active in `MANUAL`) and `minSpeedKmh` (0..50 km/h, active in `HEADING_UP`); `vehicleAnchor` (`RotationMode` anchor: `CENTER` or `BOTTOM_THIRD`). The dependencies are wired through `dependents()`/`onChanged()`/`fromJSON()` so the UI disables irrelevant fields.
+**Settings.** Thirteen properties in `defineProperties()`: `Geo`, `mapTiles` (not saved), `visible`, `fitTrack`, `geoZoom`, `transparency`, `border`, `view3D`, `tilt`, `rotation`, `manualBearing`, `minSpeedKmh`, `vehicleAnchor`. Dependencies between them: "Fit track" locks the zoom; the 3D view unlocks the tilt angle; the "Manual" mode unlocks the manual bearing, and the "Heading up" mode unlocks the minimum speed. Skins: "Faded" (`visible = true`, `transparency = 60`) and "No map" (`visible = false`). The figures are set through `supportedFigures()` (four classes) and `defaultFigures()` (the track and the position).
 
-**Drawing.** The context in the constructor computes center+zoom (fitTrack → `computeFitZoom` picks the level and the fractional `extraScale`; otherwise center on the current atom). For `HEADING_UP` the heading is averaged over a window of track points (`computeHeadingBearing`), but recomputed only when speed ≥ `minSpeedKmh`; below the threshold `mLastValidBearingDeg` is held. From the heading, tilt (`tilt`) and anchor a single `AffineTransform` (`mapTransform`) is built. In `render()` this transform is applied, the tile range is computed (circular coverage with rotation/tilt), tiles beyond the "horizon" are culled, and transparency is applied via `AlphaComposite`. The rounded border is implemented with a `RoundRectangle2D` clip, then `drawBorder` is called.
+**Drawing.** The `GeoMapContext` constructor computes the zoom, the map center in pixels (`centerPx`, `centerPy`), the bearing, the tilt and the `mapTransform` matrix: a shift to the vehicle point, the `extraScale` scale, a vertical squeeze by `cos(tilt)`, a rotation by `-bearing`, a shift to the map center. `render()` turns on anti-aliasing, then, if the map is visible, `renderMap()` limits the area with a rounded rectangle, applies `mapTransform`, goes over the tiles around the center (with rotation or tilt — a square with a radius equal to the diagonal), draws them taking the transparency into account, and finally draws the border in screen coordinates. The figures are drawn by the runtime after the indicator, and each gets a [GeoFigureContext](GeoFigureContext) with the same matrix.
 
-## Features and limitations
+## Particulars and limitations
 
-- **The map draws tiles only.** Place boundaries, track, marker and labels are separate [`IFigure`][javadoc-IFigure] classes; they read `GeoMapContext` (center, zoom, `mapTransform`, `posLat`/`posLon`, `tiltRad`, `anchorOffsetY`). If `showMap=false` and the figures are removed, the layer is empty.
-- **3D, rotation and anchor are not applied in `fitTrack`.** When the track fits entirely, the map is always "north up", without tilt and without the downward shift.
-- **`tilt` is available only when `view3D=true`** (`onChanged`/`fromJSON` in `mView3D` enables/disables it).
-- **`manualBearing` is active only in `MANUAL`, `minSpeedKmh` — only in `HEADING_UP`** (`applyRotationDependents`). The UI listens to `dependents()` and re-renders the panel.
-- **The heading is held while stopped.** Below `minSpeedKmh` the map does not "spin" from GPS noise — the last valid bearing is used.
-- **`extraScale`** is a fractional multiplier of fitTrack on top of the integer zoom: the track fits more precisely than the discrete level allows.
-- **Preview vs final** tile rendering differs: preview draws a placeholder while the cache is filled asynchronously, the final render waits for the real tiles (`getTileBlocking`, timeout 5 s).
-- **"Horizon" culling** (`horizonCullY`) in 3D does not draw tiles above the horizon line, otherwise at a large tilt the map would stretch to infinity.
-
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-GeoSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/GeoSensorAtom.html
-[javadoc-MapTilesProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapTilesProperty.html
-[javadoc-VisibleProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/VisibleProperty.html
-[javadoc-FitTrackProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FitTrackProperty.html
-[javadoc-GeoZoomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoZoomProperty.html
-[javadoc-TransparencyProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TransparencyProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
-[javadoc-EnumArrayProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/EnumArrayProperty.html
-[javadoc-IFigure]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/figures/IFigure.html
+- While no geo sensor is selected (`sensorId == 0`) or it has no points, the zoom is `null`: tiles and figures are not drawn.
+- The "Fit track" mode ignores rotation, tilt and the vehicle offset; the map zoom is not used then. The integer zoom is picked from 8 to 19, and the remainder is covered by the fractional `extraScale`.
+- In the "Heading up" mode the bearing is updated only at a speed not below the threshold, otherwise it stays at the last valid one. It is stored in an indicator field (`mLastValidBearingDeg`), not in the frame, so on rewinding and re-rendering the result depends on the order of frames.
+- The 3D tilt is an affine vertical squeeze of the map, not a perspective. Tiles above `horizonCullY` are skipped.
+- Tiles are requested at an integer zoom, the maximum zoom is 19 (`GeoUtils.ZOOM_MAX`), the minimum is 8 (`GeoUtils.ZOOM_MIN`).
+- The border is drawn before the figures; the figures themselves are not clipped by the border rounding.
+- Transparency applies only to the tiles; the border and the figures are drawn opaque.

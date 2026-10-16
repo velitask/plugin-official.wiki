@@ -1,10 +1,10 @@
 # GeoPlaceLabelsFigure
 
-[Up](Code) | [Previous](GeoPlaceBoundaryFigure) | [Next](MillimetersChart) | [Русский](RU-GeoPlaceLabelsFigure)
+[Up](Code) | [Previous](GeoPlaceBoundaryFigure) | [Next](SlopeDetector) | [Русский](RU-GeoPlaceLabelsFigure)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [GeoPlaceLabelsFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPlaceLabelsFigure.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [GeoPlaceLabelsFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPlaceLabelsFigure.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.geo;
@@ -20,9 +20,6 @@ import com.velitask.sdk.properties.MapPlacesProperty;
 import com.velitask.sdk.properties.PropertyGroup;
 import com.velitask.sdk.properties.SizeProperty;
 import com.velitask.sdk.properties.VisibleProperty;
-import com.velitask.sdk.vector.OSMDataTypes;
-import com.velitask.sdk.vector.OSMFeature;
-import com.velitask.sdk.vector.OSMVectorTile;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -37,41 +34,46 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.abricos.geo.GeoUtils;
+import org.abricos.geo.vector.Feature;
+import org.abricos.geo.vector.VectorDataTypes;
+import org.abricos.geo.vector.VectorTile;
 
-/*
- * Figure for GeoMapIndicator: labels (names) of populated places on the map.
- * Text is drawn with an outline (halo). In 3D mode (tilt > 0) a "distance effect"
- * is active: labels farther from the viewer are visually smaller.
- */
+/* The "Place labels" figure: names of cities, towns, villages and hamlets. */
 public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
+    /* Figure name (the type field in the figure JSON). */
     public static final String NAME = "placeLabels";
 
+    /* Localization key prefix. */
     private static final String KEY = GeoMapIndicator.KEY + "." + NAME;
 
-    /* Vector place tiles are loaded up to zoom 12 max; above that — overzoom. */
+    /* Place data exists up to zoom 12; above that the zoom 12 tile is used. */
     private static final int MAX_DATA_ZOOM = 12;
 
-    /* Parameters of the distance effect (linear perspective along the frame vertical). */
+    /* Parameters of depth scaling of the labels with a 3D tilt. */
     private static final double DEPTH_STRENGTH = 0.88;
     private static final double MIN_DEPTH_SCALE = 0.4;
     private static final double MAX_DEPTH_SCALE = 1.6;
 
+    /* Base font of the labels; the size is set by the properties. */
     private static final Font BASE_FONT = new Font("SansSerif", Font.BOLD, 12);
 
-    /* Source of place nodes by subtypes (city/town/village/hamlet). */
+    /* Source of the place points; not saved in JSON. */
     private final MapPlacesProperty mPlaces = new MapPlacesProperty();
 
+    /* Name of the text color property. */
     private static final String TEXT_COLOR = "textColor";
+    /* Label text color, (30, 30, 30) by default. */
     private final ColorProperty mTextColor = new ColorProperty(
             new Color(30, 30, 30), TEXT_COLOR, localized(KEY + "." + TEXT_COLOR + ".title"));
 
-    /* Outline (halo) color around the text — for readability on any background. */
+    /* Name of the halo color property. */
     private static final String HALO_COLOR = "haloColor";
+    /* Color of the text outline (halo), white by default. */
     private final ColorProperty mHaloColor = new ColorProperty(
             Color.WHITE, HALO_COLOR, localized(KEY + "." + HALO_COLOR + ".title"));
 
-    /* Base font size, 8..72, default 16. */
+    /* Base font size: 8..72, 16 by default. */
     private final SizeProperty mFontSize = new SizeProperty() {
         {
             setRange(8, 72);
@@ -83,7 +85,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /* Marker dot next to the label (off by default). */
+    /* Point marker next to the label; off by default. */
     private final VisibleProperty mShowMarker = new VisibleProperty() {
         {
             setDefault(false);
@@ -101,10 +103,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /*
-     * Per place type: show toggle, zoom threshold (from which level to show), and
-     * delta — label size as a percentage of the base font.
-     */
+    /* Three properties per place type: show, from which zoom, size as a percentage of the base (cities 100%, towns 85%, villages 72%, hamlets 62%). */
     private final VisibleProperty mCityShow = showToggle("cityShow", true);
     private final SizeProperty mCityZoom = zoomSpinner("cityZoom", 8);
     private final SizeProperty mCityDelta = deltaSpinner("cityDelta", 100);
@@ -121,6 +120,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     private final SizeProperty mHamletZoom = zoomSpinner("hamletZoom", 14);
     private final SizeProperty mHamletDelta = deltaSpinner("hamletDelta", 62);
 
+    /* Factory of the toggles. */
     private VisibleProperty showToggle(String name, boolean def) {
         return new VisibleProperty() {
             {
@@ -140,7 +140,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         };
     }
 
-    /* Zoom-threshold spinner (1..19). */
+    /* Factory of the zoom thresholds: range 1..19. */
     private SizeProperty zoomSpinner(String name, int def) {
         return new SizeProperty() {
             {
@@ -164,7 +164,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         };
     }
 
-    /* Label size spinner in percent (10..300). */
+    /* Factory of the size percentages: range 10..300. */
     private SizeProperty deltaSpinner(String name, int def) {
         return new SizeProperty() {
             {
@@ -199,6 +199,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Set and order of the saved properties. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mTextColor, mHaloColor, mFontSize, mShowMarker,
@@ -210,6 +211,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* All settings are in the appearance group; sizes and zooms are spinners. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextColor, PropertyGroup.APPEARANCE);
         config.set(mHaloColor, PropertyGroup.APPEARANCE);
@@ -226,12 +228,8 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /*
-     * Render: collect the required types by zoom thresholds; load place nodes in the
-     * visible rectangle; sort by importance; draw labels with halo, dropping
-     * overlaps, taking into account the delta size and the distance effect.
-     */
     @Override
+    /* Collects the places in the visible area and draws the labels without overlaps. */
     public void render(GeoFigureContext baseCtx) {
         LabelsContext ctx = (LabelsContext) baseCtx;
         if (ctx.zoom == null) {
@@ -239,25 +237,25 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
         int z = ctx.zoom.getLevel();
 
-        /* Which place types we show at the current zoom (toggle + zoom threshold). */
+        /* Place types that are enabled and allowed by the current zoom. */
         Set<String> required = new LinkedHashSet<>();
         if (ctx.cityShow && z >= ctx.cityZoom) {
-            required.add(OSMDataTypes.CITY);
+            required.add(VectorDataTypes.CITY);
         }
         if (ctx.townShow && z >= ctx.townZoom) {
-            required.add(OSMDataTypes.TOWN);
+            required.add(VectorDataTypes.TOWN);
         }
         if (ctx.villageShow && z >= ctx.villageZoom) {
-            required.add(OSMDataTypes.VILLAGE);
+            required.add(VectorDataTypes.VILLAGE);
         }
         if (ctx.hamletShow && z >= ctx.hamletZoom) {
-            required.add(OSMDataTypes.HAMLET);
+            required.add(VectorDataTypes.HAMLET);
         }
         if (required.isEmpty()) {
             return;
         }
 
-        /* Visible map rectangle in tiles (with an overscan margin). */
+        /* Tile range around the map center by the radius of the frame diagonal. */
         double cx = ctx.centerPx;
         double cy = ctx.centerPy;
         double extra = Math.max(0.05, ctx.indicator.extraScale);
@@ -272,16 +270,19 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
+        /* The sizes of the marker, the gap and the halo depend on the layer scale. */
         int markerR = Math.max(2, (int) Math.round(3 * ctx.scale));
         int gap = markerR + Math.max(2, (int) Math.round(3 * ctx.scale));
         int haloO = Math.max(1, (int) Math.round(1.5 * ctx.scale));
 
+        /* Data tile number with a shift at zooms above 12. */
         int dataZoom = Math.min(z, MAX_DATA_ZOOM);
         int shift = z - dataZoom;
 
+        /* Collecting places from the tiles: duplicates by id and unnamed ones are discarded. */
         Set<Long> requested = new HashSet<>();
         Set<String> seen = new HashSet<>();
-        List<OSMFeature> places = new ArrayList<>();
+        List<Feature> places = new ArrayList<>();
         for (int tx = xMin; tx <= xMax; tx++) {
             for (int ty = yMin; ty <= yMax; ty++) {
                 int px = tx >> shift;
@@ -290,16 +291,14 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 if (!requested.add(pkey)) {
                     continue;
                 }
-                /* In preview — non-blocking request; otherwise *Blocking with a timeout. */
-                OSMVectorTile tile = ctx.indicator.player.isPreview
+                VectorTile tile = ctx.indicator.player.isPreview
                         ? mPlaces.getPlaces(dataZoom, px, py, required)
                         : mPlaces.getPlacesBlocking(dataZoom, px, py, required, 5_000);
-                List<OSMFeature> feats = tile.getFeatures();
+                List<Feature> feats = tile.getFeatures();
                 if (feats == null) {
                     continue;
                 }
-                for (OSMFeature f : feats) {
-                    /* Dedup by id + drop unnamed. */
+                for (Feature f : feats) {
                     if (f.getId() != null && !seen.add(f.getId())) {
                         continue;
                     }
@@ -310,13 +309,12 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 }
             }
         }
-        /* Sort by importance: city → town → village → hamlet. */
+        /* Large places (city → hamlet) are placed first and push out the small ones. */
         places.sort(Comparator.comparingInt(f -> rank(f.getSubtype())));
 
-        /* Rectangles already occupied by labels — for overlap culling. */
+        /* Label placement: a label is skipped if its box intersects an already placed one. */
         List<Rectangle> placed = new ArrayList<>();
-        for (OSMFeature f : places) {
-            /* delta — the size of this place type as a percentage of the base font. */
+        for (Feature f : places) {
             int deltaPct = deltaFor(ctx, f.getSubtype());
             double fs = Math.max(6, ctx.fontSize * ctx.scale * deltaPct / 100.0);
             g.setFont(BASE_FONT.deriveFont((float) fs));
@@ -325,15 +323,10 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
             Point2D.Double p = ctx.toScreen(f.lat(), f.lon());
             int px = (int) p.x;
             int py = (int) p.y;
-            /* Cull far off-frame. */
             if (px < -200 || py < -200 || px > ctx.width + 200 || py > ctx.height + 200) {
                 continue;
             }
             String name = f.getName();
-            /*
-             * Distance effect: label scale (not font) by its vertical position in
-             * the frame. Above the "viewpoint" (farther in 3D) — smaller. In 2D ds == 1.
-             */
             double ds = depthScale(ctx, py);
             int w = fm.stringWidth(name);
             int sw = (int) Math.round(w * ds);
@@ -359,7 +352,6 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
                 g.setColor(ctx.haloColor);
                 g.drawOval(px - markerR, py - markerR, markerR * 2, markerR * 2);
             }
-            /* We scale the label itself (translate+scale), not the font size. */
             Graphics2D gp = (Graphics2D) g.create();
             try {
                 gp.translate(px, labelY);
@@ -371,11 +363,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /*
-     * Distance effect: the label scale coefficient by its Y in the frame. Active only
-     * in 3D (tilt > 0): labels above the anchor line (farther in perspective) shrink,
-     * size ~ 1/(1 + factor). The result is clamped to [MIN..MAX]_DEPTH_SCALE.
-     */
+    /* With a tilt, distant labels shrink and near ones grow (0.4..1.6). */
     private static double depthScale(LabelsContext ctx, int py) {
         double tilt = ctx.indicator.tiltRad;
         if (tilt <= 0.01) {
@@ -388,7 +376,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         return Math.max(MIN_DEPTH_SCALE, Math.min(MAX_DEPTH_SCALE, s));
     }
 
-    /* delta percentage of label size by place type. */
+    /* Size percentage by place type. */
     private static int deltaFor(LabelsContext ctx, String subtype) {
         if (subtype == null) {
             return 100;
@@ -407,7 +395,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /* Importance order of the place type for sorting/priority of labels. */
+    /* Order of importance of the types. */
     private static int rank(String subtype) {
         if (subtype == null) {
             return 4;
@@ -426,7 +414,7 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /* Text with an outline: halo with 8 offsets around + the main text on top. */
+    /* Text with a halo: first in the halo color with offsets, then in the main color. */
     private static void drawHaloText(Graphics2D g, String s, int x, int y,
             Color halo, Color text, int o) {
         g.setColor(halo);
@@ -442,11 +430,12 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Creating the context from the indicator context. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         return new LabelsContext((GeoMapIndicator.GeoMapContext) indCtx);
     }
 
-    /* Context with snapshots of all properties at creation time. */
+    /* Figure context: property values for the frame. */
     public class LabelsContext extends GeoFigureContext {
 
         public final Color textColor;
@@ -469,23 +458,23 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
         public LabelsContext(GeoMapIndicator.GeoMapContext indCtx) {
             super(indCtx);
-            textColor = mTextColor.createContext().value;
-            haloColor = mHaloColor.createContext().value;
-            fontSize = mFontSize.createContext().value;
-            showMarker = mShowMarker.createContext().value;
+            textColor = mTextColor.get(indCtx);
+            haloColor = mHaloColor.get(indCtx);
+            fontSize = mFontSize.get(indCtx);
+            showMarker = mShowMarker.get(indCtx);
 
-            cityShow = mCityShow.createContext().value;
-            cityZoom = mCityZoom.createContext().value;
-            cityDelta = mCityDelta.createContext().value;
-            townShow = mTownShow.createContext().value;
-            townZoom = mTownZoom.createContext().value;
-            townDelta = mTownDelta.createContext().value;
-            villageShow = mVillageShow.createContext().value;
-            villageZoom = mVillageZoom.createContext().value;
-            villageDelta = mVillageDelta.createContext().value;
-            hamletShow = mHamletShow.createContext().value;
-            hamletZoom = mHamletZoom.createContext().value;
-            hamletDelta = mHamletDelta.createContext().value;
+            cityShow = mCityShow.get(indCtx);
+            cityZoom = mCityZoom.get(indCtx);
+            cityDelta = mCityDelta.get(indCtx);
+            townShow = mTownShow.get(indCtx);
+            townZoom = mTownZoom.get(indCtx);
+            townDelta = mTownDelta.get(indCtx);
+            villageShow = mVillageShow.get(indCtx);
+            villageZoom = mVillageZoom.get(indCtx);
+            villageDelta = mVillageDelta.get(indCtx);
+            hamletShow = mHamletShow.get(indCtx);
+            hamletZoom = mHamletZoom.get(indCtx);
+            hamletDelta = mHamletDelta.get(indCtx);
         }
     }
 }
@@ -493,27 +482,21 @@ public class GeoPlaceLabelsFigure extends Figure<GeoFigureContext> {
 
 ## Purpose
 
-`GeoPlaceLabelsFigure` is a figure for [`GeoMapIndicator`](GeoMapIndicator) that draws labels (names) of populated places on the map. Text is rendered with an outline (halo) so it reads on any background. In the map's 3D mode, labels of distant places are visually reduced through the distance effect. Labels are culled by overlap — only non-intersecting ones make it onto the map, in order of place type importance.
+`GeoPlaceLabelsFigure` labels cities, towns, villages and hamlets on the map with names from vector data. The labels do not overlap each other, large places have priority, and at small scales the small types are hidden. It is supported only in [GeoMapIndicator](GeoMapIndicator) and is not added by default.
 
 ## How it works
 
-**Data.** Vector source [`MapPlacesProperty`][javadoc-MapPlacesProperty] — `place` nodes by subtypes city/town/village/hamlet. Tiles are requested at `dataZoom = min(zoom, 12)` with overzoom above; in preview — non-blocking `getPlaces`, on the final render — `getPlacesBlocking` with a 5s timeout. From each [`OSMFeature`][javadoc-OSMFeature] are taken `lat()/lon()`, `getName()`, `getSubtype()`, `getId()`. Frame size, `extraScale`, `tiltRad`, `anchorOffsetY` are read from [`GeoMapContext`](GeoMapIndicator).
+**Data.** `MapPlacesProperty` requests `VectorTile` tiles with `Feature` points (the subtypes `city`, `town`, `village`, `hamlet`; the name comes from `getName()`). Data exists up to zoom 12; at higher zooms the tile index is shifted. Which tiles are needed is determined by the map center (`centerPx`, `centerPy`), the radius of the frame diagonal and the indicator's `extraScale`. In preview, tiles are taken from the cache without waiting; during export, with a wait of up to 5 seconds.
 
-**Settings.** [`ColorProperty`][javadoc-ColorProperty] for text and outline; [`SizeProperty`][javadoc-SizeProperty] for the base font (8..72, default 16); the `showMarker` toggle (dot next to the label). For each of the four place types — three parameters: a "show" toggle, a "from which zoom" threshold (city 8, town 10, village 12, hamlet 14), and a "size, %" delta — label scale relative to the base font (city 100, town 85, village 72, hamlet 62). All values are snapshotted into `LabelsContext` at render time.
+**Settings.** 16 properties are saved in the figure JSON: `textColor`, `haloColor`, `size`, `showMarker` and, for each of the types `city`, `town`, `village`, `hamlet`, the triple `…Show`, `…Zoom`, `…Delta`. A place takes part if its `…Show` is on and the map zoom is not lower than `…Zoom`. The label size equals `size × scale × …Delta / 100`, but not less than 6 pixels.
 
-**Drawing.** A `required` set of types is formed by zoom thresholds (if empty — exit). Place nodes in the visible map rectangle are loaded, deduped by `getId()`, unnamed ones dropped. The list is sorted by importance (`rank`: city→town→village→hamlet). For each label the font size is computed accounting for delta and the canvas scale, the screen position via [`GeoFigureContext.toScreen`](GeoFigureContext), the distance-effect coefficient `ds`, and a bounding rectangle. Labels that intersect already placed ones are skipped. Text is drawn via `translate + scale(ds)` with the halo outline (8 offsets around).
+**Rendering.** The places are sorted by importance (city, town, village, hamlet). Each one is converted by the `toScreen(lat, lon)` method ([GeoFigureContext](GeoFigureContext)); points more than 200 pixels beyond the frame edge are skipped. The label rectangle is compared with the already placed ones, and if it intersects, the label is not drawn. With a tilt, the label size is scaled by the `depthScale` function. The text is drawn with a halo about 1.5 × `scale` thick; with `showMarker`, a dot in the text color with an outline in the halo color is placed next to it, and the label is shifted up.
 
 ## Features and limitations
 
-- **Distance effect (linear perspective).** Active only in 3D (`tiltRad > 0`); in 2D the coefficient `ds = 1`. Label size `~ 1/(1 + factor)`, where `factor` grows as the point moves above the anchor line (`height/2 + anchorOffsetY`) in the frame. The label itself is scaled (via `translate + scale`), not the font size — so the halo and metrics scale consistently. The result is clamped to the range `[0.4 .. 1.6]`.
-- **Per place type delta** sets the relative label size: large cities are bigger than hamlets even with the same base font. Defaults: city 100%, town 85%, village 72%, hamlet 62%; range 10..300%.
-- **Per place type zoom threshold** — each type appears no earlier than its own zoom level; below the threshold labels of that type are not requested at all.
-- **Overlap culling.** Labels are placed greedily in order of importance: a more important one (city) takes its place first, intersecting less important ones are skipped. This yields a clean map without a "jumble" of labels.
-- **Marker is optional.** With `showMarker` a dot with a halo is drawn and the label is shifted above the dot; without a marker the label is centered on the node position.
-- **Halo is a simple 8-offset outline** (not a real outline font): cheap and readable, but at very large sizes it can look coarser than a true outline.
-- **Works without a position.** Unlike `GeoPlaceBoundaryFigure`, labels are not tied to the current geo position — all places in the frame are shown.
-
-[javadoc-MapPlacesProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapPlacesProperty.html
-[javadoc-OSMFeature]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/vector/OSMFeature.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-SizeProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SizeProperty.html
+- The labels do not rotate with the map: when the map is rotated, the text stays horizontal.
+- With a large number of places, some labels disappear because of intersections; this is normal behavior, not a data error.
+- Places without a name are not drawn.
+- If all types are off or the zoom is below all thresholds, the figure does nothing.
+- Without external vector data there will be no labels, and no error is shown.
+- Transparency is not configurable: the text and halo colors are drawn with the alpha set in the colors themselves.

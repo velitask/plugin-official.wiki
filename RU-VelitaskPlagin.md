@@ -1,6 +1,6 @@
 # VelitaskPlagin
 
-[Вверх](RU-Code) | [Следующий](RU-TimeTextIndicator) | [English](VelitaskPlagin)
+[Вверх](RU-Code) | [Следующий](RU-VideoIndicator) | [English](VelitaskPlagin)
 
 ## Полный исходник с краткими пояснениями
 
@@ -23,58 +23,69 @@ import java.util.ArrayList;
 import java.util.List;
 
 /*
- * Точка входа плагина plugin-official: регистрирует встроенные индикаторы
- * и вычисляет slope-группы при импорте source со slope-сенсором.
+ * Точка входа плагина plugin-official: регистрирует 26 встроенных индикаторов
+ * и при импорте source считает slope-группы для БД плагина.
  */
 public class VelitaskPlagin implements IPlagin {
 
     /*
-     * Стабильный UID плагина — идентифицирует его в сохранённых проектах,
-     * реестре runtime, DB-метаданных и ключах локализации. Не менять.
+     * Стабильный UID плагина: по нему плагин опознаётся в проектах, реестре,
+     * DB-метаданных и ключах локализации. Менять нельзя.
      */
     @Override
     public String getUID() {
         return "com.velitask.plagin.official";
     }
 
-    /* Версия плагина для UI и логов; обновляется руками в build.gradle. */
+    /* Версия плагина для журнала и панели плагинов; к версии схемы БД отношения не имеет. */
     @Override
     public String getVersion() {
-        return "1.0.0";
+        return "1.0.2";
     }
 
     /*
-     * Версия схемы БД плагина = 1. Runtime SDK выполняет sql/setup/create.sql
-     * при первой установке и sql/setup/upgrade-N.sql при bump до N.
+     * Версия схемы БД плагина. Новая база выполняет только create.sql (слепок этой
+     * версии), существующая догоняется цепочкой upgrade-(old+1)..getDbVersion().
      */
     @Override
     public int getDbVersion() {
         return 1;
     }
 
-    /*
-     * Дополнительные locale, помимо UI-локали — гарантируют, что русский bundle
-     * загружен даже если UI запущен с английской локалью.
-     */
+    /* Дополнительная локаль: русский bundle грузится и при английском интерфейсе. */
     @Override
     public String[] defineAdditionLocales() {
         return new String[]{"ru"};
     }
 
     /*
-     * Все 12 встроенных индикаторов плагина в порядке появления в picker'е.
-     * Каждому индикатору соответствует своя страница в Code/.
+     * Все 26 индикаторов в порядке показа в списке выбора: медиа, слайдер, данные
+     * датчиков, графики, текстовые, карта и компас, затем фигуры.
      */
     @Override
     public IIndicator[] defineIndicators() {
         return new IIndicator[]{
             new VideoIndicator(),
+            new AudioIndicator(),
+            new ImageIndicator(),
+            new SliderIndicator(),
             new SpeedometerIndicator(),
             new DistanceTextIndicator(),
             new SlopeChartIndicator(),
+            new SpeedChartIndicator(),
             new SlopeTextIndicator(),
+            new SlopeSpeedIndicator(),
             new TemperatureTextIndicator(),
+            new HeartTextIndicator(),
+            new PowerTextIndicator(),
+            new LapTextIndicator(),
+            new SpeedTextIndicator(),
+            new CadenceTextIndicator(),
             new TimeTextIndicator(),
+            new SubtitlesIndicator(),
+            new TextIndicator(),
+            new FileExtensionIndicator(),
+            new LatLonTextIndicator(),
             new GeoMapIndicator(),
             new CompassIndicator(),
             new RectangleIndicator(),
@@ -84,24 +95,23 @@ public class VelitaskPlagin implements IPlagin {
     }
 
     /*
-     * Вызывается SDK один раз при импорте каждого source — single-threaded.
-     * Если у source есть slope-сенсор, вычисляются slope-группы
-     * (подъёмы / спуски / равнины) и сохраняются в таблицы плагина
-     * slope_groups + slope_atom_groups.
+     * Хук после импорта source. Если у него есть slope-сенсор, строит
+     * slope-группы (подъём / спуск / равнина) и сохраняет их в таблицы плагина.
      */
     @Override
     public void onSourceImported(IFileSource source, PluginDatabase db) {
         if (source == null || db == null) {
             return;
         }
+        /* Без slope-сенсора аналитика не нужна. */
         ISensor slopeSensor = source.getSensorList().getBySensorType(SensorType.SLOPE);
         if (slopeSensor == null) {
             return;
         }
 
         /*
-         * Идемпотентность: повторный импорт того же source чистит старые группы
-         * и mapping для этого sensor_id, прежде чем строить новые.
+         * Идемпотентность: перед пересчётом удаляем старые группы и связи
+         * этого sensor_id.
          */
         db.execute(
                 "DELETE FROM ${table:slope_atom_groups}"
@@ -116,9 +126,8 @@ public class VelitaskPlagin implements IPlagin {
         );
 
         /*
-         * Все slope-атомы этого sensor, упорядоченные по timeRaw.
-         * Ручной SQL — нужны custom-поля (slopeType, slopePercent), которых нет в стандартных
-         * SDK-обёртках для slope-сенсора.
+         * Все slope-атомы сенсора по возрастанию timeRaw. Нужен прямой SQL:
+         * поля slopeType и slopePercent недоступны через стандартные обёртки SDK.
          */
         List<SlopeSensorAtom> atoms = db.queryList(
                 "SELECT data_id AS id, measureIndex AS \"index\","
@@ -137,20 +146,15 @@ public class VelitaskPlagin implements IPlagin {
             return;
         }
 
-        /*
-         * SlopeDetector агрегирует серию атомов в группы по правилам
-         * slope-классификации (подъём / спуск / равнина).
-         */
+        /* SlopeDetector склеивает последовательность атомов в группы по типу уклона. */
         SlopeDetector detector = new SlopeDetector();
         for (SlopeSensorAtom a : atoms) {
             detector.add(a);
         }
 
         /*
-         * Для каждой группы:
-         *  1. строим сводный SlopeGroupAtom через group.buildAtom();
-         *  2. INSERT в slope_groups, читаем сгенерированный group_id;
-         *  3. собираем mapping atom_id → group_id для batch-insert.
+         * Для каждой группы: сводная запись SlopeGroupAtom -> INSERT в slope_groups
+         * -> чтение id группы -> накопление пар atom_id / group_id.
          */
         List<SlopeGroup> groups = detector.getGroups();
         int measureIndex = 0;
@@ -182,10 +186,7 @@ public class VelitaskPlagin implements IPlagin {
             }
         }
 
-        /*
-         * Один INSERT для всех atom→group связей сразу — на больших треках
-         * с тысячами атомов это в разы быстрее построчного INSERT.
-         */
+        /* Все связи атом -> группа одним batchInsert: на длинных треках это быстрее построчной вставки. */
         if (!atomGroupRows.isEmpty()) {
             db.batchInsert(
                     "INSERT INTO ${table:slope_atom_groups} (atom_id, group_id) VALUES (?, ?)",
@@ -199,28 +200,31 @@ public class VelitaskPlagin implements IPlagin {
 
 ## Назначение
 
-`VelitaskPlagin` — точка входа плагина plugin-official. Реализует контракт [`IPlagin`][javadoc-IPlagin]: фиксирует uid и версию, гарантирует загрузку русского bundle локализации, регистрирует 12 встроенных индикаторов плагина и при импорте каждого source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) для собственной БД плагина.
+`VelitaskPlagin` — точка входа плагина plugin-official. Он реализует контракт `IPlagin`: задаёт UID и версию, объявляет русскую локаль, регистрирует 26 встроенных индикаторов и при импорте source со slope-сенсором вычисляет slope-группы (подъёмы, спуски, равнины) для собственной БД плагина.
+
+Каждый зарегистрированный индикатор имеет свои страницы: разбор кода — в оглавлении [RU-Code](RU-Code), описание и настройки — в обзоре [RU-Indicators](RU-Indicators).
 
 ## Как работает
 
-**Регистрация и идентификация.** Возвращает стабильный uid `com.velitask.plagin.official` (используется во всех сохранённых проектах и DB-метаданных, менять нельзя), версию (вручную из `build.gradle`), массив из 12 [`IIndicator`][javadoc-IIndicator] в порядке появления в picker'е, и `defineAdditionLocales()` со списком `"ru"` — чтобы русский bundle грузился даже при английской UI-локали.
+**Регистрация и идентификация.** `getUID()` возвращает стабильный идентификатор `com.velitask.plagin.official`: он записан в сохранённых проектах, реестре плагинов, метаданных БД и ключах локализации, поэтому менять его нельзя. `getVersion()` возвращает `1.0.2` — это строка для журнала и панели плагинов, с версией схемы БД она не связана. `defineIndicators()` вызывается один раз при загрузке плагина и возвращает 26 индикаторов; порядок массива сохраняется в списке выбора.
 
-**Своя БД плагина.** `getDbVersion()` = 1 — runtime SDK выполняет [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/com/velitask/plugin/official/sql/setup/create.sql) при первой установке плагина в проект; при bump версии запускается соответствующий `upgrade-N.sql`. Таблицы плагина: `slope_groups` (агрегаты подъёмов/спусков по `sensor_id`), `slope_atom_groups` (mapping `atom_id` ↔ `group_id`).
+**Локализация.** `defineAdditionLocales()` возвращает `"ru"`: русские строки загружаются независимо от языка интерфейса. Файлы строк лежат в папке `localization/` ресурсов плагина, приложение находит их по этому пути, отдельный атрибут манифеста не нужен (подробнее — [RU-Resources](RU-Resources)).
 
-**Аналитика slope при импорте.** Хук `onSourceImported(source, db)` вызывается SDK single-threaded для каждого импортируемого source. Если у source есть slope-сенсор: чистит старые группы для этого `sensor_id` (идемпотентность), читает все slope-атомы из `sensors_slope_data` напрямую SQL'ом (нужны кастомные поля `slopeType`, `slopePercent`), пропускает через [`SlopeDetector`](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeDetector.java), строит на каждую группу сводный `SlopeGroupAtom` и одним `batchInsert` пишет mapping atom→group.
+**БД плагина.** `getDbVersion()` возвращает `1`. Метод `getMinSupportedDbVersion()` не переопределён, действует значение по умолчанию `1` (поддерживаются все сохранённые версии). Файл [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql) — полный слепок схемы текущей версии. Если в проекте для плагина нет сохранённой версии, выполняется только `create.sql`, и версия записывается равной `getDbVersion()`. Если сохранена более старая версия, по порядку выполняются `upgrade-(old+1)` … `upgrade-getDbVersion()`, каждый шаг в своей транзакции; сейчас таких файлов нет. Выпущенный `upgrade-N.sql` не правится: любое изменение схемы получает новый номер. Если базу не удалось привести к нужной версии, плагин отключается от проекта, проект открывается без него, запись попадает в журнал приложения, а попытка повторяется при следующем открытии. Таблицы плагина: `slope_groups` (агрегаты участков по `sensor_id`) и `slope_atom_groups` (связь `atom_id` — `group_id`).
+
+**Аналитика уклона при импорте.** Хук `onSourceImported(source, db)` вызывается после импорта каждого source. Если slope-сенсора нет, метод сразу выходит. Иначе он:
+
+1. удаляет прежние группы и связи этого `sensor_id` (повторный импорт даёт тот же результат);
+2. читает slope-атомы из `sensors_slope_data` прямым SQL, потому что нужны поля `slopeType` и `slopePercent`;
+3. пропускает атомы через [`SlopeDetector`](RU-SlopeDetector), который собирает их в группы;
+4. для каждой группы строит сводную запись [`SlopeGroupAtom`](RU-SlopeGroupAtom) (метод `buildAtom` класса [`SlopeGroup`](RU-SlopeGroup)), вставляет её в `slope_groups` и читает присвоенный `id`;
+5. одним `batchInsert` записывает связи атом — группа в `slope_atom_groups`.
 
 ## Особенности и ограничения
 
-- **Идемпотентно по `sensor_id`** — повторный импорт того же source перезатрёт slope-группы. Это корректно: алгоритм классификации детерминированный.
-- При отсутствии slope-сенсора в source `onSourceImported` — no-op (выходит сразу).
-- `batchInsert` для atom→group критичен — на треках с тысячами атомов построчный INSERT слишком медленный.
-- SQL использует placeholder `${table:slope_groups}` — runtime подставляет имя таблицы с префиксом плагина, чтобы избежать коллизий с другими плагинами.
-- `SlopeDetector`, `SlopeGroup`, `SlopeGroupAtom` — internal helpers, отдельных страниц `Code/` для них нет; описание этого хука здесь и использования групп — в [SlopeChartIndicator](RU-SlopeChartIndicator).
-
-[javadoc-IPlagin]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IPlagin.html
-[javadoc-IIndicator]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IIndicator.html
-
-
-
-
-
+- Обработка идемпотентна по `sensor_id`: алгоритм классификации детерминирован, повторный импорт того же source перезаписывает группы тем же результатом.
+- Если у source нет slope-сенсора или нет атомов, `onSourceImported` ничего не делает.
+- Хук выполняется синхронно, без отчёта о прогрессе; на длинных треках время вставки заметно.
+- `batchInsert` для связей атом — группа важен: построчные `INSERT` на тысячах атомов существенно медленнее.
+- В SQL используется подстановка `${table:slope_groups}`: среда выполнения заменяет её на имя таблицы с префиксом плагина, что исключает коллизии с другими плагинами.
+- Вспомогательные классы `SlopeDetector`, `SlopeGroup` и `SlopeGroupAtom` имеют собственные страницы: [RU-SlopeDetector](RU-SlopeDetector), [RU-SlopeGroup](RU-SlopeGroup), [RU-SlopeGroupAtom](RU-SlopeGroupAtom). Использование групп индикаторами описано в [RU-SlopeChartIndicator](RU-SlopeChartIndicator), [RU-SlopeTextIndicator](RU-SlopeTextIndicator) и [RU-SlopeSpeedIndicator](RU-SlopeSpeedIndicator).

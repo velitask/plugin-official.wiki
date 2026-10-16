@@ -1,15 +1,16 @@
 # SpeedChartIndicator
 
-[Up](Code) | [Previous](SlopeSpeedIndicator) | [Next](SlopeChartIndicator) | [Русский](RU-SpeedChartIndicator)
+[Up](Code) | [Previous](SlopeChartIndicator) | [Next](SlopeTextIndicator) | [Русский](RU-SpeedChartIndicator)
 
-## Full source code with brief explanations
+## Full source with brief notes
 
-Below is the full class source in documentation form. The comments inside the block explain the purpose of each part of the class, but they are not kept in the working [SpeedChartIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/SpeedChartIndicator.java): production code stays clean, and the explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [SpeedChartIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/SpeedChartIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
 import com.velitask.plugin.official.charts.MillimetersChart;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -39,24 +40,22 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 
-/*
- * Speed chart along distance: a window around the current position,
- * fill under the chart (color interpolated from low to high speed),
- * chart line, dashed average speed, and current position as a ring marker.
- */
+/* The "Speed Chart" indicator: a speed chart around the current position with a gradient fill, the average speed, and a marker. */
 public class SpeedChartIndicator extends Indicator {
 
+    /* Stable indicator name in the layer JSON. Must not be changed without a migration. */
     public static final String NAME = "speedChart";
 
+    /* Localization key prefix: Plugin.Indicator.speedChart. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Speed and distance source (the same DistanceSensorProperty). */
+    /* Distance sensor (JSON "Distance"): the distance and the speed are taken from its atoms. */
     private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
 
     {
         /*
-         * Range query: atoms in the distance window [minDistance, maxDistance].
-         * Cache: none; the window slides with time, so caching is not useful.
+         * The "speedRange" query: atoms that intersect the distance range [minDistance, maxDistance),
+         * in time order. No cache.
          */
         mDistance.query("speedRange")
                 .where("(distance + distanceDelta) >= {minDistance} "
@@ -67,8 +66,8 @@ public class SpeedChartIndicator extends Indicator {
                 .buildList();
 
         /*
-         * Aggregate: average speed across the whole track. Cached once
-         * (ONCE_CACHE_RULE) because this value does not change for this sensor.
+         * The "avgSpeed" aggregate: the average non-zero speed over the whole sensor.
+         * The result is cached once under the "avg" key.
          */
         mDistance.aggregate("avgSpeed")
                 .select("AVG(speed) AS avgSpeed")
@@ -78,12 +77,12 @@ public class SpeedChartIndicator extends Indicator {
                 .build();
     }
 
-    /* Geo zoom defines the X scale (mm/pixel through MillimetersChart). */
+    /* Horizontal scale (JSON "geoZoom"): map level 8..19, 14 by default. */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
     /*
-     * Chart height multiplier, 1..20. Anonymous IntegerProperty with a range
-     * and skinnable disabled (scale does not depend on theme).
+     * Vertical speed scale (JSON "SpeedScale"): 1..20, 1 by default.
+     * Not part of the skins.
      */
     private final IntegerProperty mSpeedScale = new IntegerProperty() {
         {
@@ -91,39 +90,74 @@ public class SpeedChartIndicator extends Indicator {
             setSkinnable(false);
         }
 
-        @Override public String getName() { return "SpeedScale"; }
-        @Override public Integer getDefault() { return 1; }
-        @Override public String getTitle() { return localized(KEY + ".speedScale.title"); }
+        @Override
+        public String getName() {
+            return "SpeedScale";
+        }
+
+        @Override
+        public Integer getDefault() {
+            return 1;
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".speedScale.title");
+        }
     };
 
-    /* Chart line style (color, thickness). */
+    /* Chart line (JSON "line"): the color and thickness are used; the line style and dash pattern do not take part in drawing. */
     private final LineProperty mLine = new LineProperty();
 
-    /* Fill color at low speed. */
+    /* JSON name of the "Fill (min)" property. */
     private static final String FILL_COLOR_LOW = "fillColorLow";
+    /* Fill color at low speed (green by default, alpha 60). */
     private final ColorProperty mFillColorLow = new ColorProperty(
-            new Color(0, 200, 0, 60), FILL_COLOR_LOW,
-            localized(KEY + "." + FILL_COLOR_LOW + ".title"));
+            new Color(0, 200, 0, 60),
+            FILL_COLOR_LOW,
+            localized(KEY + "." + FILL_COLOR_LOW + ".title")
+    );
 
-    /* Fill color at high speed. */
+    /* JSON name of the "Fill (max)" property. */
     private static final String FILL_COLOR_HIGH = "fillColorHigh";
+    /* Fill color at the maximum speed of the window (red by default, alpha 60). */
     private final ColorProperty mFillColorHigh = new ColorProperty(
-            new Color(200, 0, 0, 60), FILL_COLOR_HIGH,
-            localized(KEY + "." + FILL_COLOR_HIGH + ".title"));
+            new Color(200, 0, 0, 60),
+            FILL_COLOR_HIGH,
+            localized(KEY + "." + FILL_COLOR_HIGH + ".title")
+    );
 
-    /* Color of the dashed average-speed line. */
+    /* JSON name of the "Average speed color" property. */
     private static final String AVG_COLOR = "avgColor";
+    /* Color of the dashed average speed line (yellow by default, alpha 180). */
     private final ColorProperty mAvgColor = new ColorProperty(
-            new Color(255, 255, 0, 180), AVG_COLOR,
-            localized(KEY + "." + AVG_COLOR + ".title"));
+            new Color(255, 255, 0, 180),
+            AVG_COLOR,
+            localized(KEY + "." + AVG_COLOR + ".title")
+    );
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Initial layout: bottom-left, 100/100 margin, 600 x 300 size. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Default maket: a 600x300 layer at the bottom left corner, margins 100 from the left and 100 from the bottom. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -132,17 +166,20 @@ public class SpeedChartIndicator extends Indicator {
     }
 
     @Override
+    /* The property order matches the order in the settings panel and in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
-            mDistance, mGeoZoom, mSpeedScale, mLine,
+            mDistance,
+            mGeoZoom, mSpeedScale,
+            mLine,
             mFillColorLow, mFillColorHigh, mAvgColor
         };
     }
 
     @Override
+    /* All appearance settings are in the "Appearance" group; the speed scale is a slider. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mGeoZoom, PropertyGroup.APPEARANCE);
-        /* SLIDER hint: the UI renders speedScale as a 1..20 slider, not a spinner. */
         config.set(mSpeedScale, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
         config.set(mLine, PropertyGroup.APPEARANCE);
         config.set(mFillColorLow, PropertyGroup.APPEARANCE);
@@ -150,8 +187,8 @@ public class SpeedChartIndicator extends Indicator {
         config.set(mAvgColor, PropertyGroup.APPEARANCE);
     }
 
-    /* One "neon" skin: green neon line, glowing fill and avg line. */
     @Override
+    /* The "neon" skin ("Neon green"): a green line 4 thick and green fills. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("neon", localized(KEY + ".skin.neon"))
@@ -165,37 +202,41 @@ public class SpeedChartIndicator extends Indicator {
     }
 
     /*
-     * Once-cache rule: stores one value (key "avg") forever until explicit
-     * invalidation. Suitable for whole-track aggregates.
+     * The "once" cache rule: the aggregate result is stored under the "avg" key
+     * and returned for any query parameters.
      */
     private static final DataCacheRule ONCE_CACHE_RULE = new DataCacheRule() {
-        @Override public boolean isCached(DataParams p, DataCacheStorage c) { return c.has("avg"); }
-        @Override public Object getFromCache(DataParams p, DataCacheStorage c) { return c.get("avg"); }
-        @Override public void store(DataParams p, Object data, DataCacheStorage c) { c.put("avg", data); }
+        @Override
+        public boolean isCached(DataParams params, DataCacheStorage cache) {
+            return cache.has("avg");
+        }
+
+        @Override
+        public Object getFromCache(DataParams params, DataCacheStorage cache) {
+            return cache.get("avg");
+        }
+
+        @Override
+        public void store(DataParams params, Object data, DataCacheStorage cache) {
+            cache.put("avg", data);
+        }
     };
 
-    /*
-     * Render: four layers: fill under the curve, the line itself, dashed
-     * average, and a round current-position marker in the center.
-     */
     @Override
+    /* Drawing one frame: the chart window, the vertical scale, the fill, the line, the average speed, the marker. */
     public void render(IndicatorContext indicatorContext) {
         SpeedChartContext ctx = (SpeedChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        long rawTime = mDistance.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mDistance.clampToSensorRange(rawTime);
-        }
-        DistanceSensorAtom currAtom = mDistance.queryAtom(rawTime);
+        /* The distance atom for the current moment. No data: draw nothing. */
+        DistanceSensorAtom currAtom = ctx.distance.queryAtom();
         if (currAtom == null) {
             return;
         }
 
         /*
-         * Display window: center = current distance, width from mGeoZoom.
-         * MillimetersChart converts millimeters to pixels at the selected zoom
-         * at equator latitude (LAT_EQUATOR is a simplification for the chart case).
+         * Horizontal chart window: the center is the distance of the current point, the X scale is by geoZoom.
+         * The vertical scale is computed separately (yScale), so the center and the Y scale are not used here.
          */
         MillimetersChart chart = new MillimetersChart(
                 ctx.width, ctx.height,
@@ -204,23 +245,24 @@ public class SpeedChartIndicator extends Indicator {
                 1, 1
         );
 
-        /* Extend the range by 50px so the chart is not cut off at the edges. */
+        /* A reserve of 50 pixels on each side of the window. */
         long margin = chart.getMmPerPixel() * 50;
         long minDist = chart.getMinMmX() - margin;
         long maxDist = chart.getMaxMmX() + margin;
 
-        /* Range query through the registered "speedRange" manager. */
+        /* Query parameters: the sensor and the bounds of the distance range. */
         DataParams rangeParams = DataParams
-                .of("sensorId", mDistance.getSensorId())
+                .of("sensorId", ctx.distance.sensorId)
                 .set("minDistance", minDist)
                 .set("maxDistance", maxDist);
 
-        List<DistanceSensorAtom> atoms = mDistance.queryList("speedRange", rangeParams);
+        /* Distance atoms in the window. */
+        List<DistanceSensorAtom> atoms = ctx.distance.queryList("speedRange", rangeParams);
         if (atoms == null || atoms.isEmpty()) {
             return;
         }
 
-        /* maxSpeed is needed for Y-axis normalization and fill color interpolation. */
+        /* Maximum speed among the window atoms (the start or the end of an atom). Zero: nothing to draw. */
         int maxSpeed = 0;
         for (DistanceSensorAtom atom : atoms) {
             int s = Math.max(atom.speed, atom.speed + atom.speedDelta);
@@ -232,28 +274,32 @@ public class SpeedChartIndicator extends Indicator {
             return;
         }
 
-        /* yScale: pixels per speed unit. *1.1 leaves 10% headroom at the top. */
+        /*
+         * Pixels per speed unit: the window maximum takes the layer height / 1.1 (a 10% reserve),
+         * multiplied by the "Speed scale".
+         */
         double yScale = (double) ctx.height * ctx.speedScale.value / (maxSpeed * 1.1);
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* The fill under the chart. */
         renderFill(g, chart, atoms, maxSpeed, yScale, ctx);
+        /* The speed line. */
         renderLine(g, chart, atoms, yScale, ctx);
+        /* The dashed average speed line. */
         renderAvgLine(g, chart, yScale, ctx);
+        /* The current speed marker at the center of the layer. */
         renderMarker(g, chart, currAtom, yScale, ctx);
     }
 
-    /* Speed -> pixel Y coordinate (snapped to the layer height). */
+    /* Speed to the Y coordinate: zero is the bottom of the layer, the higher the speed the higher the point. */
     private int speedToPixelY(int speed, double yScale, int height) {
         return height - (int) (speed * yScale);
     }
 
     /*
-     * Fill under the chart with trapezoids. For points farther apart than
-     * MIN_PX_BETWEEN_POINTS, one trapezoid is drawn; color is interpolated
-     * between fillColorLow and fillColorHigh proportionally to the mean speed
-     * in that segment. Grouping neighboring points reduces polygon count on
-     * dense tracks.
+     * Fill with trapezoids between points; the color is a linear blend of "min" and "max"
+     * by the ratio of the segment's average speed to the window maximum.
      */
     private void renderFill(Graphics2D g, MillimetersChart chart,
             List<DistanceSensorAtom> atoms, int maxSpeed,
@@ -272,7 +318,6 @@ public class SpeedChartIndicator extends Indicator {
             int speedCount = 1;
 
             boolean found = false;
-            /* Find the next point shifted by at least MIN_PX_BETWEEN_POINTS. */
             for (int j = i + 1; j < atoms.size(); j++) {
                 DistanceSensorAtom next = atoms.get(j);
                 x2 = chart.convertMmToPxX(next.getNextDistance());
@@ -300,10 +345,11 @@ public class SpeedChartIndicator extends Indicator {
                 speedCount++;
             }
             if (!found) {
-                /* Hatch path: draw the final opended segment. */
                 x2 = chart.convertMmToPxX(atom.getNextDistance());
                 y2 = speedToPixelY(atom.getNextSpeed(), yScale, height);
-                if (x2 - x1 < 1) continue;
+                if (x2 - x1 < 1) {
+                    continue;
+                }
 
                 double ratio = (double) (atom.speed + atom.getNextSpeed()) / 2.0 / maxSpeed;
                 ratio = Math.max(0, Math.min(1, ratio));
@@ -320,10 +366,10 @@ public class SpeedChartIndicator extends Indicator {
         }
     }
 
-    /* Minimum distance in pixels between two neighboring chart points. */
+    /* Minimum step along X (in pixels) for merging close points. */
     private static final int MIN_PX_BETWEEN_POINTS = 2;
 
-    /* Chart line over the fill: ROUND stroke with the same grouping logic. */
+    /* The line: atoms that are close along X are merged into one segment. */
     private void renderLine(Graphics2D g, MillimetersChart chart,
             List<DistanceSensorAtom> atoms,
             double yScale, SpeedChartContext ctx) {
@@ -335,6 +381,7 @@ public class SpeedChartIndicator extends Indicator {
         int x1, y1, x2, y2;
         for (int i = 0; i < atoms.size(); i++) {
             DistanceSensorAtom atom = atoms.get(i);
+
             x1 = chart.convertMmToPxX(atom.distance);
             y1 = speedToPixelY(atom.speed, yScale, height);
 
@@ -358,17 +405,26 @@ public class SpeedChartIndicator extends Indicator {
         }
     }
 
-    /* Horizontal dashed average speed across the whole track. Skipped if avg = 0. */
+    /*
+     * The average speed over the whole sensor (the "avgSpeed" aggregate); zero or missing: not drawn.
+     * A line of fixed thickness 2 with a 10/8 dash.
+     */
     private void renderAvgLine(Graphics2D g, MillimetersChart chart,
             double yScale, SpeedChartContext ctx) {
-        DataParams avgParams = DataParams.of("sensorId", mDistance.getSensorId());
-        SensorData avgData = mDistance.queryItem("avgSpeed", avgParams);
-        if (avgData == null || !avgData.has("avgSpeed")) return;
+        DataParams avgParams = DataParams.of("sensorId", ctx.distance.sensorId);
+        SensorData avgData = ctx.distance.queryItem("avgSpeed", avgParams);
+        if (avgData == null || !avgData.has("avgSpeed")) {
+            return;
+        }
 
         Object avgValue = avgData.get("avgSpeed");
-        if (avgValue == null) return;
+        if (avgValue == null) {
+            return;
+        }
         int avgSpeed = ((Number) avgValue).intValue();
-        if (avgSpeed <= 0) return;
+        if (avgSpeed <= 0) {
+            return;
+        }
 
         int y = speedToPixelY(avgSpeed, yScale, ctx.height);
 
@@ -381,10 +437,7 @@ public class SpeedChartIndicator extends Indicator {
         g.drawLine(0, y, ctx.width, y);
     }
 
-    /*
-     * Current-position marker: a ring in the center of the chart.
-     * AlphaComposite.Clear cuts out the inner circle, creating the ring effect.
-     */
+    /* The marker is a ring: at the layer center along X, at the current speed along Y; the inner circle is cut out to transparency. */
     private void renderMarker(Graphics2D g, MillimetersChart chart,
             DistanceSensorAtom currAtom,
             double yScale, SpeedChartContext ctx) {
@@ -403,7 +456,7 @@ public class SpeedChartIndicator extends Indicator {
         g.setComposite(AlphaComposite.SrcOver);
     }
 
-    /* Linear interpolation between two colors by t in [0,1], including alpha. */
+    /* Component-wise linear blend of two colors (including the alpha channel). */
     private static Color lerpColor(Color a, Color b, double t) {
         return new Color(
                 (int) (a.getRed() + (b.getRed() - a.getRed()) * t),
@@ -413,9 +466,10 @@ public class SpeedChartIndicator extends Indicator {
         );
     }
 
-    /* Context with snapshots of all properties. */
+    /* Property values for the current frame. Created in createContext(frame). */
     public class SpeedChartContext extends IndicatorContext {
 
+        public final DistanceSensorProperty.SensorContext distance;
         public final IntegerProperty.IntegerContext geoZoom;
         public final IntegerProperty.IntegerContext speedScale;
         public final LineProperty.LineContext line;
@@ -423,51 +477,75 @@ public class SpeedChartIndicator extends Indicator {
         public final ColorProperty.ColorContext fillColorHigh;
         public final ColorProperty.ColorContext avgColor;
 
-        public SpeedChartContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            geoZoom = mGeoZoom.createContext();
-            speedScale = mSpeedScale.createContext();
-            line = mLine.createContext();
-            fillColorLow = mFillColorLow.createContext();
-            fillColorHigh = mFillColorHigh.createContext();
-            avgColor = mAvgColor.createContext();
+        public SpeedChartContext(FrameContext frame) {
+            super(frame);
+            distance = mDistance.createContext(frame);
+            geoZoom = mGeoZoom.createContext(frame);
+            speedScale = mSpeedScale.createContext(frame);
+            line = mLine.createContext(frame);
+            fillColorLow = mFillColorLow.createContext(frame);
+            fillColorHigh = mFillColorHigh.createContext(frame);
+            avgColor = mAvgColor.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new SpeedChartContext(player, canvas);
+    /* Frame context factory. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new SpeedChartContext(frame);
     }
 }
 ```
 
+The indicator's save format is described on the page [SpeedChartIndicator JSON](SpeedChartIndicator-JSON). User guide: [Speed Chart](User-SpeedChartIndicator).
+
 ## Purpose
 
-`SpeedChartIndicator` is a speed chart along distance. It shows a window around the current position (width is set by geoZoom): the speed curve itself, fill under it with interpolated color (green -> red by speed level), a horizontal dashed line for track average speed, and a round "you are here" marker in the center. It is tuned for overview monitoring: you can see where acceleration and braking happen, and how current speed compares with the average.
+`SpeedChartIndicator` (name in JSON `speedChart`, UI title "Speed Chart") draws a speed chart along the track around the current position: the speed line, the fill under it with a smooth color transition from "min" to "max", a dashed average speed line, and a ring marker of the current speed at the center of the layer.
 
 ## How it works
 
-**Data.** [`DistanceSensorProperty`][javadoc-DistanceSensorProperty] has two custom query managers: `"speedRange"` returns atoms in the `distance` window `[minDistance, maxDistance]` (no cache because the window slides), and `"avgSpeed"` returns `AVG(speed) WHERE speed > 0` across the whole track (cached once forever because the track aggregate does not change). The current atom for the marker comes from the standard `queryAtom(rawTime)`.
+### Data
 
-**Settings.** Seven properties: source, [`GeoZoomProperty`][javadoc-GeoZoomProperty] (X scale through [`MillimetersChart`](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/charts/MillimetersChart.java), the mm-to-px converter at equator latitude), [`IntegerProperty`][javadoc-IntegerProperty] `speedScale` (Y multiplier, 1..20, rendered with the [`SLIDER`][javadoc-DisplayHint] hint), [`LineProperty`][javadoc-LineProperty] (curve color and thickness), and three [`ColorProperty`][javadoc-ColorProperty] values (low fill, high fill, average-line color).
+- The only sensor is `DistanceSensorProperty` (JSON key `Distance`, "Distance" in the UI). The `DistanceSensorAtom` atom carries the accumulated distance `distance` in millimeters and the speed `speed` in mm/h with the increments `speedDelta` and `distanceDelta`.
+- The current atom is taken without arguments: `ctx.distance.queryAtom()` (by the frame time, interpolated). The sensor is `ctx.distance.sensorId`.
+- The `speedRange` manager returns atoms that intersect the distance range `[minDistance, maxDistance)`, in `timeRaw` order, without a cache.
+- The `avgSpeed` aggregate is `AVG(speed)` over the non-zero speeds of the whole sensor. The cache rule `ONCE_CACHE_RULE` stores the result under the key `avg` and returns it for any query parameters, that is, it is computed once.
+- Absolute speed units are not shown on the chart: only the ratios of the values matter.
 
-**Drawing.** A window is built around the current distance, the range query returns an atom array, and `maxSpeed` is computed for Y normalization (`yScale = height * speedScale / (maxSpeed * 1.1)`, leaving 10% headroom). Four layers are drawn in order: (1) **fill** with trapezoids, with color interpolated by `lerpColor(low, high, mean/max)`; points are grouped by `MIN_PX_BETWEEN_POINTS=2` to avoid drawing thousands of micro-polygons on dense tracks; (2) **chart line** with `BasicStroke` ROUND and the same grouping logic; (3) **average dashed line**, a horizontal line across the full width; (4) **position marker**, a ring in the center whose inner circle is cut out through `AlphaComposite.Clear`.
+### Settings
 
-## Features and limitations
+| JSON key | SDK type | Default | Range | Role |
+|---|---|---|---|---|
+| `Distance` | `DistanceSensorProperty` | not selected | - | Source and sensor of distance and speed. |
+| `geoZoom` | `GeoZoomProperty` | 14 | 8..19 | Horizontal scale: how many millimeters of distance fall on a pixel. |
+| `SpeedScale` | `IntegerProperty` | 1 | 1..20 | Vertical stretch of the chart. |
+| `line` | `LineProperty` | white, thickness 1, solid | thickness 0..50 | The speed line and the marker; only the color and thickness are used. |
+| `fillColorLow` | `ColorProperty` | 0, 200, 0, 60 | 0..255 per channel | Fill color at low speed. |
+| `fillColorHigh` | `ColorProperty` | 200, 0, 0, 60 | 0..255 per channel | Fill color at the maximum speed of the window. |
+| `avgColor` | `ColorProperty` | 255, 255, 0, 180 | 0..255 per channel | Color of the average speed line. |
 
-- **`MillimetersChart` uses `LAT_EQUATOR`** as a chart-specific simplification (X scaling does not depend on the track's real latitude). For high-latitude tracks this creates a small scale distortion, but it is visually negligible on the speed chart.
-- **`MIN_PX_BETWEEN_POINTS = 2`**: on dense GPS tracks, hundreds of atoms can land on one chart point, so coarse grouping is required. Without it, each frame would draw thousands of polygons.
-- **Average cache is once forever** through `ONCE_CACHE_RULE` (key `"avg"`). Reimporting a source does not automatically invalidate the cache, which is OK because a new import creates a new sensorId.
-- **Marker through `AlphaComposite.Clear`**: the ring is drawn as a filled large circle minus a filled small circle cleared from the middle. `g.drawOval` with stroke would be an alternative, but clear gives an even border without inner stroke antialiasing.
-- If `maxSpeed == 0` (a track with all zero speeds), the indicator draws nothing to avoid division by zero.
+`geoZoom` and `SpeedScale` are declared non-skinnable. The `neon` skin ("Neon green") sets the line (0, 255, 100) with thickness 4, `fillColorLow` (0, 100, 0, 40), `fillColorHigh` (0, 255, 0, 80), and `avgColor` (0, 200, 200, 150).
 
-[javadoc-DistanceSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DistanceSensorProperty.html
-[javadoc-GeoZoomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoZoomProperty.html
-[javadoc-IntegerProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/IntegerProperty.html
-[javadoc-DisplayHint]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DisplayHint.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
+### Drawing
 
+1. If the atom of the current moment is not found, the frame stays empty.
+2. A `MillimetersChart` is built with the X center at the distance of the current atom and scale multipliers 1 and 1. This object is not used along Y: the vertical scale is computed separately.
+3. The window atoms plus a reserve of `50 * mmPerPixel` on each side are requested. No atoms: exit.
+4. `maxSpeed` is the maximum of `max(speed, speed + speedDelta)` over the window atoms. A zero maximum: exit.
+5. Vertical scale: `yScale = layer_height * SpeedScale / (maxSpeed * 1.1)`. Zero speed lies on the bottom edge of the layer; at `SpeedScale = 1` the window maximum takes about 91% of the height.
+6. Fill: trapezoids from the bottom edge of the layer to the speed line between neighboring points (points that are close along X are merged when the step is less than 2 pixels). The color is a linear blend of `fillColorLow` and `fillColorHigh` by the ratio of the segment's average speed to `maxSpeed` (from 0 to 1), including the alpha channel.
+7. Speed line: a `BasicStroke` of thickness `thickness * scale`, with rounded cap and join.
+8. Average speed: a horizontal line at the height of the `avgSpeed` aggregate; not drawn if the value is missing or zero. The pen is fixed: thickness 2, dash 10/8 pixels, color `avgColor`.
+9. Marker: at the layer center along X, at the current speed along Y; the outer circle has diameter `6 * thickness`, and the inner one with diameter `4 * thickness` is cut out with `AlphaComposite.Clear`.
 
+## Notes and limitations
 
-
+- **Auto-scaling by window.** The vertical scale is recomputed every frame from the maximum speed in the visible window, so the chart height "breathes" when passing fast and slow sections. `SpeedScale` only amplifies this scale.
+- **The average speed is global.** The line is computed over the whole sensor, while the scale is only over the window, so the average may end up above the top edge of the layer.
+- **Average speed cache.** The result is cached once under the fixed key `avg` regardless of the sensor. If the sensor is changed within one session, the old value may be used; this behavior was not checked in practice.
+- **Latitude is not taken into account.** `MillimetersChart` receives `GeoUtils.LAT_EQUATOR` and does not use latitude in its calculation (see [MillimetersChart](MillimetersChart)).
+- **Line style and dash pattern do not work.** The pen is created without a dash, so the line is always solid.
+- **Zero thickness.** With thickness 0 the marker diameters become zero and it is not visible.
+- **Marker at the center.** The marker's X position is the middle of the layer, not a recalculation of the distance.
+- **The minimum step along X** is 2 pixels here (5 in [SlopeChartIndicator](SlopeChartIndicator)).

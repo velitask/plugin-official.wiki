@@ -1,6 +1,6 @@
 # ImageIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-GeoMapIndicator) | [Следующий](RU-LineIndicator) | [English](ImageIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-AudioIndicator) | [Следующий](RU-SliderIndicator) | [English](ImageIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,11 +9,16 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
+import com.velitask.sdk.geom.FitGeometry;
+import com.velitask.sdk.geom.FitMode;
+import com.velitask.sdk.properties.BooleanProperty;
 import com.velitask.sdk.properties.BorderProperty;
 import com.velitask.sdk.properties.DisplayConfig;
+import com.velitask.sdk.properties.FitModeProperty;
 import com.velitask.sdk.properties.IProperty;
 import com.velitask.sdk.properties.ImageSourceProperty;
 import com.velitask.sdk.properties.PropertyGroup;
@@ -24,35 +29,37 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import org.abricos.core.state.Size;
 import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Статичное изображение-оверлей: берёт кадр из выбранного image-источника,
- * вписывает его внутрь слоя и при необходимости рисует рамку (прямую или
- * скруглённую) поверх краёв.
- */
+/* Картинка-оверлей: статичное изображение источника проекта в рамке. */
 public class ImageIndicator extends Indicator {
 
-    /* Стабильное имя индикатора для сохранённых проектов, шаблонов и локализации. */
+    /* Стабильное имя индикатора. */
     public static final String NAME = "image";
 
-    /* Базовый ключ локализации для заголовка, описания, тегов и skin. */
+    /* Префикс ключей локализации индикатора. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Источник изображения. Кадр статичен и не зависит от времени плеера. */
+    /* Адаптивный источник: по умолчанию выключен (false). */
+    private final BooleanProperty mAdaptive
+            = new BooleanProperty(false, "adaptive", localized(KEY + ".adaptive.title"));
+
+    /* Выбранный источник-изображение; в шаблоне не сохраняется. */
     private final ImageSourceProperty mImage = new ImageSourceProperty();
 
-    /* Рамка: цвет, толщина, стиль линии и радиус скругления углов. */
+    /* Рамка: цвет, толщина, тип линии, паттерн, радиус скругления. */
     private final BorderProperty mBorder = new BorderProperty();
 
-    /* Доступ к свойству изображения для runtime и UI. */
+    /* Режим вписывания картинки в слой; по умолчанию COVER. */
+    private final FitModeProperty mFit = new FitModeProperty();
+
     public ImageSourceProperty getImage() {
         return mImage;
     }
 
-    /* Доступ к свойству рамки для runtime и UI. */
     public BorderProperty getBorder() {
         return mBorder;
     }
@@ -77,10 +84,8 @@ public class ImageIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Стартовый макет: низ-справа, отступ 50 px снизу и справа, размер 480 x 270.
-     */
     @Override
+    /* Размещение по умолчанию: правый нижний угол, отступ 50 справа и снизу, размер 480x270. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -88,30 +93,22 @@ public class ImageIndicator extends Indicator {
         maket.setLayerSize(480d, 270d);
     }
 
-    /*
-     * Регистрирует свойства в порядке показа в UI: источник изображения, рамка.
-     */
     @Override
+    /* Порядок свойств = порядок в JSON и в панели настроек. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
-            mImage, mBorder
+            mImage, mAdaptive, mFit, mBorder
         };
     }
 
-    /*
-     * В панели свойств рамка относится к группе appearance.
-     */
     @Override
+    /* Рамка уходит в группу «Внешний вид»; остальное в основной группе. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mBorder, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Два skin'а меняют только параметры рамки:
-     * framed — белая прямая рамка толщиной 4, без скругления;
-     * rounded — без рамки, со скруглением углов 30.
-     */
     @Override
+    /* Два скина меняют только рамку: «В рамке» (белая, 4, без скругления) и «Скруглённый» (без линии, радиус 30). */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("framed", localized(KEY + ".skin.framed"))
@@ -127,46 +124,51 @@ public class ImageIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render вписывает кадр внутрь слоя с учётом толщины рамки, при ненулевом
-     * радиусе обрезает картинку по скруглённому прямоугольнику и обводит контур.
-     */
     @Override
+    /* Рисование: расчёт геометрии, получение картинки нужного размера, обрезка по рамке, обводка. */
     public void render(IndicatorContext indicatorContext) {
         ImageContext ctx = (ImageContext) indicatorContext;
+        /* В адаптивном режиме без подходящего изображения на текущем времени ничего не рисуем. */
+        if (ctx.adaptive && ctx.image.sourceId == 0) {
+            return;
+        }
         Graphics2D g = ctx.graphics;
 
-        /* Толщина и радиус масштабируются под текущий размер кадра. */
+        /* Толщина и радиус рамки масштабируются вместе со слоем. */
         int bw = (int) (ctx.border.thickness * ctx.scale);
         int cr = (int) (ctx.border.radius * ctx.scale);
-        /* Внутренняя область — слой минус место под рамку, минимум 1 px. */
         int innerW = Math.max(1, ctx.width - bw);
         int innerH = Math.max(1, ctx.height - bw);
 
-        /*
-         * Время плеера переводится в raw-time источника. Изображение статично,
-         * поэтому rawTime не влияет на результат, но кадр запрашивается под
-         * нужный размер innerW x innerH.
-         */
-        long rawTime = mImage.convertToRawTime(ctx.player.time);
-        BufferedImage frame = ctx.image.frameAt(rawTime, innerW, innerH);
+        Size nat = ctx.image.imageSize();
+        int nw = nat != null ? nat.getWidthInt() : innerW;
+        int nh = nat != null ? nat.getHeightInt() : innerH;
+        /* d = {x, y, ширина, высота} картинки внутри внутренней области; собственный размер берётся из метаданных. */
+        int[] d = FitGeometry.fit(ctx.fit, nw, nh, innerW, innerH);
+
+        long rawTime = ctx.image.convertToRawTime(ctx.player.time);
+        /* Картинка статична: время на результат не влияет, кадр кэшируется по размеру. */
+        BufferedImage frame = ctx.image.frameAt(rawTime, d[2], d[3]);
         if (frame == null) {
             return;
         }
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
-        /* При скруглении временно ставится clip по RoundRectangle, затем восстанавливается. */
+        int x = bw / 2;
+        int y = bw / 2;
+        /* Картинка рисуется внутри области отсечения (со скруглением при радиусе > 0). */
         Shape originalClip = g.getClip();
         if (cr > 0) {
-            g.setClip(new RoundRectangle2D.Float(
-                    bw / 2f, bw / 2f, innerW, innerH, cr, cr)
-            );
+            g.setClip(new RoundRectangle2D.Float(x, y, innerW, innerH, cr, cr));
+        } else {
+            g.setClip(x, y, innerW, innerH);
         }
-        g.drawImage(frame, bw / 2, bw / 2, innerW, innerH, null);
+        g.drawImage(frame, x + d[0], y + d[1], d[2], d[3], null);
         g.setClip(originalClip);
 
-        /* Рамка рисуется только при ненулевой толщине, прямая или скруглённая. */
+        /* Рамка рисуется поверх только при ненулевой толщине; тип линии и паттерн здесь не используются. */
         if (bw > 0) {
             g.setColor(ctx.border.color);
             g.setStroke(new BasicStroke(bw));
@@ -178,47 +180,63 @@ public class ImageIndicator extends Indicator {
         }
     }
 
-    /* Контекст фиксирует снимки свойств для конкретного кадра. */
+    /* Снимок значений свойств на кадр: рамка, источник, режим вписывания, адаптивность. */
     public class ImageContext extends IndicatorContext {
 
         public final BorderProperty.BorderContext border;
         public final ImageSourceProperty.ImageSourceContext image;
+        final FitMode fit;
+        final boolean adaptive;
 
-        public ImageContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            border = mBorder.createContext();
-            image = mImage.createContext();
+        public ImageContext(FrameContext frame) {
+            super(frame);
+            adaptive = mAdaptive.get(frame);
+            /* Режим адаптивности передаётся свойству источника до создания контекста источника. */
+            mImage.setAdaptive(adaptive);
+            fit = mFit.get(frame);
+            border = mBorder.createContext(frame);
+            image = mImage.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new ImageContext(player, canvas);
+    /* Контекст создаётся из FrameContext текущего кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new ImageContext(frame);
     }
 }
 ```
 
 ## Назначение
 
-`ImageIndicator` — индикатор статичного изображения-оверлея. Он берёт кадр из выбранного image-источника проекта, вписывает его в слой и при необходимости обводит рамкой. Основной сценарий — наложить логотип, фото или произвольную картинку поверх Mixel, по аналогии с `VideoIndicator`, но без зависимости от времени.
+`ImageIndicator` накладывает на видео статичное изображение (логотип, фото, подпись-картинку) из источников проекта. Изображение можно вписать разными способами, обвести рамкой и скруглить углы. Размещение по умолчанию — правый нижний угол, 480×270 с отступом 50 справа и снизу. Звука у индикатора нет.
 
 ## Как работает
 
-**Данные.** Через [`ImageSourceProperty`][javadoc-ImageSourceProperty] индикатор получает `BufferedImage` методом `frameAt(rawTime, w, h)`. Время плеера переводится в raw-time источника через `convertToRawTime`, но изображение статично: один и тот же кадр возвращается для всей длительности источника, а `rawTime` принимается лишь для симметрии с видео-доступом. Кадр запрашивается сразу под целевой размер внутренней области, поэтому масштабирование выполняет сам источник с кешированием.
+**Данные.** `ImageSourceProperty` создаёт `ImageSourceContext`: из него берутся `sourceId`, собственный размер картинки `imageSize()` и масштабированное изображение `frameAt(rawTime, w, h)`. Картинка статична: `rawTime` принимается ради симметрии с видео и на результат не влияет, а масштабированные изображения кэшируются свойством по размеру.
 
-**Настройки.** Два свойства: image-источник ([`ImageSourceProperty`][javadoc-ImageSourceProperty]) и рамка ([`BorderProperty`][javadoc-BorderProperty]). `BorderProperty` наследует [`LineProperty`][javadoc-LineProperty] (цвет, толщина, стиль линии, паттерн пунктира) и добавляет [`CornerRadiusProperty`][javadoc-CornerRadiusProperty] — радиус скругления углов. Источник структурный и не участвует в skin/template; рамка отнесена к группе appearance.
+**Настройки.** Четыре свойства в порядке `defineProperties()`:
 
-**Рисование.** Толщина рамки `bw` и радиус `cr` масштабируются множителем `ctx.scale`. Внутренняя область рассчитывается как размер слоя минус `bw` (минимум 1 px). Кадр запрашивается под `innerW x innerH`; при `cr > 0` изображение обрезается clip'ом по `RoundRectangle2D`, после чего рисуется через `drawImage`. Если `bw > 0`, контур обводится `drawRoundRect` или `drawRect` цветом рамки с включённым antialiasing.
+- `imageSource` (`ImageSourceProperty`) — выбор источника-изображения.
+- `adaptive` (`BooleanProperty`, `false`) — при `true` источник подбирается автоматически: из источников-изображений проекта выбирается тот, чей интервал содержит текущее время (при нескольких — начавшийся позже). Если подходящего нет, индикатор ничего не рисует.
+- `fit` (`FitModeProperty`, `COVER`) — режим вписывания: `COVER`, `CONTAIN`, `FILL`, `NONE`; геометрию считает `FitGeometry.fit`.
+- `border` (`BorderProperty`) — рамка; в группе `PropertyGroup.APPEARANCE`.
+
+Два скина («framed» и «rounded») переопределяют только цвет, толщину и радиус рамки; текстовых шаблонов нет.
+
+**Рисование.**
+
+1. Если режим адаптивный и источник не найден — выход.
+2. Толщина и радиус рамки умножаются на `ctx.scale`; внутренняя область — слой минус толщина рамки.
+3. `FitGeometry.fit` вычисляет положение и размер картинки по её собственному размеру (если метаданных нет, размер берётся равным внутренней области).
+4. Запрашивается картинка нужного размера; `null` — выход без рисования.
+5. Включаются сглаживание и билинейная интерполяция; ставится область отсечения (со скруглением при радиусе > 0), в неё рисуется картинка, затем область восстанавливается.
+6. При толщине рамки > 0 поверх рисуется контур цветом рамки.
 
 ## Особенности и ограничения
 
-- Если image-источник не выбран или пуст, `frameAt` возвращает `null` и индикатор ничего не рисует.
-- Изображение статично: время плеера не влияет на показываемый кадр, перемотка не меняет картинку.
-- Толщина и радиус задаются в координатах базового кадра и масштабируются под фактический размер слоя через `ctx.scale`.
-- Рамка рисуется поверх краёв изображения: половина её толщины уходит наружу относительно внутренней области.
-- Skin `framed` даёт прямую белую рамку толщиной 4 без скругления, skin `rounded` — скругление 30 без рамки; пользователь может переопределить оба параметра вручную.
-
-[javadoc-ImageSourceProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ImageSourceProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-CornerRadiusProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/CornerRadiusProperty.html
+- Код практически повторяет `VideoIndicator` без звука, времени и режима предпросмотра: изображение одно и то же на всём протяжении источника.
+- В шаблоне источник не хранится: после применения шаблона источник выбирается заново (или подбирается в адаптивном режиме).
+- `style` и `dashPattern` рамки доступны в настройках, но при рисовании не используются: контур всегда сплошной.
+- Режим `NONE` рисует картинку в собственном размере по центру; всё, что выходит за слой, отсекается.
+- Описание формата сохранения — [ImageIndicator JSON](RU-ImageIndicator-JSON); пользовательские страницы — [Картинка](RU-User-ImageIndicator) и [Картинка JSON](RU-User-JSON-ImageIndicator).

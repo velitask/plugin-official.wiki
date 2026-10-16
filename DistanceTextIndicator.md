@@ -1,14 +1,15 @@
 # DistanceTextIndicator
 
-[Up](Code) | [Previous](TimeTextIndicator) | [Next](SlopeTextIndicator) | [Русский](RU-DistanceTextIndicator)
+[Up](Code) | [Previous](SpeedometerIndicator) | [Next](SlopeChartIndicator) | [Русский](RU-DistanceTextIndicator)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [DistanceTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/DistanceTextIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [DistanceTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/DistanceTextIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -32,81 +33,56 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Text distance indicator: receives distance from a sensor source,
- * formats current and full distance, and draws a string on the layer.
- */
+/* Text with the distance covered and the full track distance in the selected units. */
 public class DistanceTextIndicator extends Indicator {
 
-    /* Stable technical indicator name for SDK, localization, and saved projects. */
+    /* Stable indicator name in the layer JSON. It must not be changed without a migration. */
     public static final String NAME = "distanceText";
 
-    /* Base localization key for title, description, tags, properties, and skin. */
+    /* Localization key prefix: Plugin.Indicator.distanceText. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Distance data source: current atom and last track atom. */
+    /* Distance sensor (JSON key "Distance"). */
     private final DistanceSensorProperty mDistanceSensor = new DistanceSensorProperty();
 
-    /* Alignment of the final text string inside the layer. */
+    /* Text alignment in the layer; CENTER by default (index 4). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /* Main font and color of the distance value. */
+    /* Font and color of the whole text (JSON key "valueText"), size 48. */
     private final FontColorProperty mValueText
             = new FontColorProperty("valueText", localized(KEY + ".valueFont.title"), 48);
 
-    /*
-     * Unit font.
-     * Currently the context is created, but render draws the whole string with one font.
-     */
+    /* Unit font (JSON key "unitFont"), size 28. Not used in render(). */
     private final FontProperty mUnitFont
             = new FontProperty("unitFont", localized(KEY + ".unitFont.title"), 28);
 
-    /* User-selected measurement units for distance. */
+    /* Measurement system, unit format, and distance unit (JSON key "measurement"). */
     private final MeasurementProperty mUnits = new MeasurementProperty(UnitKind.DISTANCE);
 
-    /* String template: which variables to output and in which format. */
+    /* String template with four variables. */
     private final DistanceTextTemplateProperty mTemplate = new DistanceTextTemplateProperty();
 
-    /*
-     * Returns the stable technical indicator name.
-     * SDK uses it as the type identifier when creating and loading a project.
-     */
     @Override
     public String getName() {
         return NAME;
     }
 
-    /*
-     * Returns the localized user-facing indicator title.
-     * The string is taken from the distanceText key namespace.
-     */
     @Override
     public String getTitle() {
         return localized(KEY + ".title");
     }
 
-    /*
-     * Returns the localized indicator description.
-     * The description is used in the selection UI or indicator help.
-     */
     @Override
     public String getDescription() {
         return localized(KEY + ".description");
     }
 
-    /*
-     * Returns localized tags.
-     * Tags help search for the indicator in the user interface.
-     */
     @Override
     public String getTags() {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Sets the initial layer layout.
-     * Indicator appears bottom-left with base size 750 x 100.
-     */
+    /* Default maket: layer 750 x 100, aligned bottom/left, margins (left, top, right, bottom) = 100, null, null, 100. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
@@ -115,10 +91,7 @@ public class DistanceTextIndicator extends Indicator {
         maket.setLayerSize(750d, 100d);
     }
 
-    /*
-     * Registers indicator properties for the SDK.
-     * Array order defines property display order in the settings panel.
-     */
+    /* Order of the properties = order in the settings panel and in JSON. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -130,54 +103,35 @@ public class DistanceTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Refines display groups of individual properties in the UI.
-     * Unit font goes to the FONT group, unit selection to APPEARANCE.
-     */
+    /* The unit font is in the "Font" group, the units of measurement are in the "Appearance" group. */
     @Override
     public void configureDisplay(DisplayConfig config) {
         config.set(mUnitFont, PropertyGroup.FONT);
         config.set(mUnits, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Renders the indicator for the current frame.
-     * The method gets distance data, formats text, and draws it with selected alignment.
-     */
+    /* Drawing: distance atom, conversion to units, insertion into the template, text output. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         DistanceTextContext ctx = (DistanceTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /*
-         * Player time is stored in UTC. SensorProperty.queryAtom expects sensor raw-time,
-         * so UTC is first converted to the selected source scale.
-         */
-        long rawTime = mDistanceSensor.convertToRawTime(ctx.player.time);
-        /*
-         * In editor preview the user can scrub the timeline outside the
-         * sensor range. clampToSensorRange clamps time to the nearest
-         * record so the editor still shows a value. In final rendering,
-         * clamp is not applied: outside data, the indicator honestly draws nothing.
-         */
-        if (ctx.player.isPreview) {
-            rawTime = mDistanceSensor.clampToSensorRange(rawTime);
-        }
-        /* If there is no atom at this moment in the source, the indicator draws nothing. */
-        DistanceSensorAtom atom = mDistanceSensor.queryAtom(rawTime);
+        /* The atom for the frame time. No data - the frame is not drawn. */
+        DistanceSensorAtom atom = ctx.distance.queryAtom();
         if (atom == null) {
             return;
         }
 
-        /* Last atom is used as the source of full track distance. */
-        DistanceSensorAtom lastAtom = mDistanceSensor.queryLast();
+        /* The last atom of the sensor: the full distance is determined from it. */
+        DistanceSensorAtom lastAtom = ctx.distance.queryLast();
+        /* The full distance is the distance at the end of the window of the last atom, in millimeters. */
         long distanceFullMm = lastAtom != null ? lastAtom.getNextDistance() : 0;
 
-        /* Base values are converted into user-selected units. */
+        /* The number and the unit label. The unit for curr and full is chosen independently. */
         UnitValue curr = ctx.units.distanceParts(atom.distance);
         UnitValue full = ctx.units.distanceParts(distanceFullMm);
 
-        /* Template assembles the final string from current and full distance. */
+        /* The order of the values matches the order of the variables: currNum, currUnit, fullNum, fullUnit. */
         String text = ctx.template.makeText(
                 curr.value(), curr.unit(),
                 full.value(), full.unit()
@@ -189,13 +143,11 @@ public class DistanceTextIndicator extends Indicator {
         Font font = ctx.valueText.toFont(ctx.scale);
         g.setFont(font);
 
+        /* The whole text is drawn with the single valueText font. */
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Declares available indicator skin presets.
-     * Currently there is one preset: minimal, which changes the text template.
-     */
+    /* The "minimal" skin changes only the text template. */
     @Override
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
@@ -205,29 +157,20 @@ public class DistanceTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Nested template property.
-     * It declares default/minimal text and available variables.
-     */
+    /* The template. NAME inside the class is the inherited "textTemplate", so the localization keys are ...distanceText.textTemplate.* */
     static class DistanceTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
         private static final String KEY_PROPERTY_TEMPLATE = KEY_PROPERTY + ".template";
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
-        /*
-         * Returns the localized default template.
-         * This is what is used until the user changes the text format.
-         */
+        /* The default template from the localization: {currNum} {currUnit} of {fullNum} {fullUnit} (in the English locale). */
         @Override
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
-        /*
-         * Declares template variables.
-         * Variable order must match makeText argument order in render.
-         */
+        /* Four variables and their default formats. */
         @Override
         protected Var[] defineVars() {
             return new Var[]{
@@ -238,48 +181,38 @@ public class DistanceTextIndicator extends Indicator {
             };
         }
 
-        /*
-         * Creates transfer for the minimal skin.
-         * It replaces only the text template and does not change other properties.
-         */
+        /* The skin template: {currNum} {currUnit}, the variable formats do not change. */
         public IndicatorSkinTransfer skinMinimal() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".minimal"));
         }
     }
 
-    /*
-     * Runtime context fixes property snapshots for a specific render frame.
-     * Render uses prepared context objects instead of reading properties directly.
-     */
+    /* Frame context: property values at the moment of the frame being drawn. */
     public class DistanceTextContext extends IndicatorContext {
 
+        public final DistanceSensorProperty.SensorContext distance;
         public final FontColorProperty.FontColorContext valueText;
         public final FontProperty.FontContext unitFont;
         public final TextAlignProperty.TextAlignContext textAlign;
         public final TextTemplateProperty.TextTemplateContext template;
         public final MeasurementProperty.Context units;
 
-        /*
-         * Creates render context.
-         * Internally prepares context objects of all properties needed by render.
-         */
-        public DistanceTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            valueText = mValueText.createContext();
-            unitFont = mUnitFont.createContext();
-            textAlign = mTextAlign.createContext();
-            template = mTemplate.createContext();
-            units = mUnits.createContext();
+        /* Property contexts are created per frame (createContext(frame)). */
+        public DistanceTextContext(FrameContext frame) {
+            super(frame);
+            distance = mDistanceSensor.createContext(frame);
+            valueText = mValueText.createContext(frame);
+            unitFont = mUnitFont.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            template = mTemplate.createContext(frame);
+            units = mUnits.createContext(frame);
         }
     }
 
-    /*
-     * Creates a specialized indicator context.
-     * SDK calls this method before rendering the layer.
-     */
+    /* Context factory, called for every frame. */
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new DistanceTextContext(player, canvas);
+    public IndicatorContext createContext(FrameContext frame) {
+        return new DistanceTextContext(frame);
     }
 
 }
@@ -287,30 +220,30 @@ public class DistanceTextIndicator extends Indicator {
 
 ## Purpose
 
-`DistanceTextIndicator` is a text indicator for traveled distance. It takes the value from the user-selected source, converts it to the user's measurement system, formats it through a template, and draws a string on the layer. Suitable for overlays like "current distance / full track distance".
+`DistanceTextIndicator` shows as text the distance covered up to the current frame and the full distance of the track. The units of measurement are selected by a separate `measurement` property, and the look of the string is set by the text template.
 
 ## How it works
 
-**Data.** Through [`DistanceSensorProperty`][javadoc-DistanceSensorProperty], the indicator takes two [`DistanceSensorAtom`][javadoc-DistanceSensorAtom] values: current (at `ctx.player.time`, converted to sensor raw-time) and `queryLast()` for calculating full track distance. In editor preview, time is clamped to the sensor range (`clampToSensorRange`) — not in final renders.
+**Data.** `DistanceSensorProperty` (JSON key `Distance`) provides `ctx.distance`. The current distance is taken from `ctx.distance.queryAtom()` — the `atom.distance` field in millimeters. The full distance is taken from `ctx.distance.queryLast()` as `getNextDistance()`, that is, the distance at the end of the window of the last atom; if there is no last atom, it is 0. If there is no atom for the frame, `render` draws nothing.
 
-**Settings.** Six user properties: data source, main text font+color ([`FontColorProperty`][javadoc-FontColorProperty]), unit font (reserved, see below), alignment ([`TextAlignProperty`][javadoc-TextAlignProperty]), unit system ([`MeasurementProperty`][javadoc-MeasurementProperty] for `UnitKind.DISTANCE`), and string template ([`TextTemplateProperty`][javadoc-TextTemplateProperty] with variables `currNum / currUnit / fullNum / fullUnit`).
+**Settings.** Six properties in the order `Distance`, `valueText`, `unitFont`, `textAlign`, `measurement`, `textTemplate`.
 
-**Drawing.** Current and full distances are converted to selected units through `MeasurementProperty.Context.distanceParts(mm)` → pair `value + unit`. These pairs are substituted into the template, and the final string is drawn through `TextAlignProperty.drawText` with antialiasing enabled. No borders or background — only text.
+- `valueText` — `FontColorProperty` ("Value font"), size 48; the whole text is drawn with it.
+- `unitFont` — `FontProperty` ("Unit font"), size 28. The value is saved and shown in the panel, but `render()` does not use it: the unit is drawn with the same font as the number.
+- `textAlign` — `TextAlignProperty`, `CENTER` by default.
+- `measurement` — `MeasurementProperty(UnitKind.DISTANCE)`: the measurement system, the unit format, and the distance unit. `ctx.units.distanceParts(mm)` returns a "number, label" pair. If no unit is selected (the "From global settings" system), the unit is chosen automatically for the value, so `{currUnit}` and `{fullUnit}` may differ (for example, "850.00 m of 10 km").
+- `textTemplate` — the nested `DistanceTextTemplateProperty` with the variables `currNum` (`%.2f`), `currUnit` (`%s`), `fullNum` (`%.0f`), `fullUnit` (`%s`).
 
-## Features and limitations
+In `configureDisplay()`, the unit font belongs to the "Font" group, and the units of measurement belong to the "Appearance" group.
 
-- `mUnitFont` is declared and included in context, but is not used in the current `render()`: the whole string is drawn with one font from `mValueText`. If a separate unit style is needed, render must be split into parts.
-- Without an atom (`queryAtom == null`), the indicator completely skips drawing — no placeholder and no last known value.
-- Without a last atom (`queryLast == null`), full distance is considered `0`; current distance is still shown.
-- Skin `minimal` changes only the text template; font, color, source, units are untouched.
+**Skin.** `minimal` replaces only the template text with `{currNum} {currUnit}`; the variable formats stay the same.
 
-[javadoc-DistanceSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DistanceSensorProperty.html
-[javadoc-DistanceSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/DistanceSensorAtom.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-[javadoc-MeasurementProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/measurement/MeasurementProperty.html
+**Drawing.** Antialiasing is enabled, the `valueText` font is taken with `ctx.scale` applied, the font color is set, and the text is drawn through `ctx.textAlign.drawText(...)` within the layer bounds.
 
+## Notes and limitations
 
-
-
+- No data on the frame — the layer is empty (unlike `SpeedometerIndicator`, which draws a zero value).
+- `unitFont` does not affect drawing yet; the unit size cannot be changed separately from the number.
+- The `curr` and `full` units are chosen independently if the automatic unit is selected.
+- Template values are formatted through `String.format`; on a format error (for example, an invalid string in `vars`) the variable is replaced with an empty string.
+- Property names (`Distance`, `valueText`, `unitFont`, and so on) are part of the saved format: renaming breaks project loading.

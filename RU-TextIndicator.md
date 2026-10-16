@@ -1,6 +1,6 @@
 # TextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-TimeTextIndicator) | [Следующий](RU-TemperatureTextIndicator) | [English](TextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-SubtitlesIndicator) | [Следующий](RU-FileExtensionIndicator) | [English](TextIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,6 +9,7 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.properties.FontColorProperty;
@@ -22,33 +23,26 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Текстовый индикатор произвольной надписи: рисует статичную строку,
- * которую пользователь вводит вручную, с настройкой шрифта, цвета и выравнивания.
- * Никаких сенсоров и данных времени — текст не зависит от позиции плеера.
- */
+/* Статичный текст: строка, шрифт, цвет и выравнивание. */
 public class TextIndicator extends Indicator {
 
-    /* Стабильное имя индикатора для сохранённых проектов, шаблонов и локализации. */
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "text";
 
-    /* Базовый ключ локализации для заголовка, описания, тегов и текста по умолчанию. */
+    /* Префикс ключей локализации: Plugin.Indicator.text. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /*
-     * Произвольная строка, которую вводит пользователь.
-     * Конструктор задаёт текст по умолчанию, стабильное имя "value" и заголовок поля.
-     */
+    /* Строка для вывода (JSON-ключ "value"). Начальное значение берётся из локализации: "Текст" / "Text". */
     private final StringProperty mValue = new StringProperty(
             localized(KEY + ".value.default"),
             "value",
             localized(KEY + ".value.title")
     );
 
-    /* Шрифт и цвет надписи. */
+    /* Шрифт и цвет (JSON-ключ "font"), размер 48, цвет белый. */
     private final FontColorProperty mFont = new FontColorProperty();
 
-    /* Выравнивание текста внутри слоя. */
+    /* Выравнивание текста; по умолчанию CENTER (индекс 4). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
     @Override
@@ -71,10 +65,7 @@ public class TextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Стартовый макет: верх-слева, отступ 100 px, размер 600 x 120.
-     * Слой шире, чем у числовых текстов, под произвольную надпись.
-     */
+    /* Макет по умолчанию: слой 600 x 120, выравнивание сверху/слева, отступы (left, top, right, bottom) = null, 100, 100, null. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
@@ -83,10 +74,7 @@ public class TextIndicator extends Indicator {
         maket.setLayerSize(600d, 120d);
     }
 
-    /*
-     * Регистрирует свойства в порядке показа в UI:
-     * текст, шрифт, выравнивание.
-     */
+    /* Порядок свойств = порядок в панели настроек и в JSON. Скинов и групп отображения нет. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -96,16 +84,15 @@ public class TextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render берёт снимок строки и рисует её.
-     * Пустая или отсутствующая строка ничего не выводит.
-     */
+    /* Рисование: строка, шрифт, цвет, выравнивание. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         TextContext ctx = (TextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
+        /* Строка берётся из свойства; данные сенсоров индикатор не использует. */
         String text = ctx.value.value;
+        /* Защита от пустой строки. */
         if (text == null || text.isEmpty()) {
             return;
         }
@@ -117,51 +104,55 @@ public class TextIndicator extends Indicator {
         g.setFont(font);
         g.setColor(ctx.font.color.value);
 
+        /* Текст выводится по выбранному выравниванию в границах слоя. */
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /* Контекст фиксирует снимки свойств для конкретного кадра. */
+    /* Контекст кадра: значения свойств на момент отрисовываемого кадра. */
     public class TextContext extends IndicatorContext {
 
         public final StringProperty.StringContext value;
         public final FontColorProperty.FontColorContext font;
         public final TextAlignProperty.TextAlignContext textAlign;
 
-        public TextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            value = mValue.createContext();
-            font = mFont.createContext();
-            textAlign = mTextAlign.createContext();
+        /* Контексты свойств создаются по кадру (createContext(frame)). */
+        public TextContext(FrameContext frame) {
+            super(frame);
+            value = mValue.createContext(frame);
+            font = mFont.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
         }
     }
 
+    /* Фабрика контекста, вызывается на каждый кадр. */
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new TextContext(player, canvas);
+    public IndicatorContext createContext(FrameContext frame) {
+        return new TextContext(frame);
     }
 }
 ```
 
 ## Назначение
 
-`TextIndicator` — текстовый индикатор произвольной надписи. Он рисует статичную строку, которую пользователь вводит вручную, с настройкой шрифта, цвета и выравнивания. Основной сценарий — добавить на видео заголовок, подпись или комментарий, не привязанный к данным трека.
+`TextIndicator` выводит произвольную статичную строку. Данные проекта и сенсоры не используются: текст не зависит от времени.
 
 ## Как работает
 
-**Данные.** У индикатора нет источника данных и сенсоров. Текст хранится в [`StringProperty`][javadoc-StringProperty] и не зависит от времени плеера: одна и та же строка рисуется на всех кадрах. Время и raw-time не используются.
+**Данные.** Единственный источник — свойство `value` (`StringProperty`). Начальное значение берётся из локализации (`Plugin.Indicator.text.value.default`): в русской локали «Текст», в английской `Text`.
 
-**Настройки.** Три свойства: произвольный текст ([`StringProperty`][javadoc-StringProperty]), шрифт и цвет ([`FontColorProperty`][javadoc-FontColorProperty]) и выравнивание ([`TextAlignProperty`][javadoc-TextAlignProperty]). У `StringProperty` задано стабильное имя `value`, текст по умолчанию и заголовок поля берутся из локализации.
+**Настройки.** Три свойства в порядке `value`, `font`, `textAlign`.
 
-**Рисование.** Render читает снимок строки из контекста. Если строка пустая или отсутствует, кадр не рисуется. Иначе включается antialiasing, из `FontColorProperty` берётся шрифт (масштабированный под текущий `scale`) и цвет, а `TextAlignProperty.drawText` размещает текст внутри слоя.
+- `value` — строка; `StringProperty.get()` при пустой сохранённой строке возвращает значение по умолчанию.
+- `font` — `FontColorProperty`, размер 48, белый цвет.
+- `textAlign` — `TextAlignProperty`, по умолчанию `CENTER`.
+
+Скинов, шаблона текста и `configureDisplay()` у индикатора нет, поэтому все настройки показываются в основной группе.
+
+**Рисование.** Включается сглаживание, берётся шрифт с учётом `ctx.scale`, ставится цвет и строка выводится через `ctx.textAlign.drawText(...)`.
 
 ## Особенности и ограничения
 
-- Если поле текста пустое, индикатор ничего не рисует.
-- Текст статичен: он не меняется по ходу видео и не зависит от данных трека или позиции плеера.
-- У индикатора нет шаблона текста и переменных — это обычная строка, а не формат с подстановками.
-- У индикатора нет скинов: `defineSkins` не переопределён.
-- Стартовый слой шире (600 px), чем у числовых текстовых индикаторов, чтобы вместить длинную надпись.
-
-[javadoc-StringProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/StringProperty.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
+- Пустую строку задать нельзя: `StringProperty` подставляет значение по умолчанию вместо пустой строки, поэтому проверка `text.isEmpty()` в `render()` на практике не срабатывает.
+- Многострочный текст не поддерживается: строка рисуется одним вызовом `drawString` без разбиения по переносам.
+- Текст не переносится по ширине слоя и не уменьшается: длинная строка выходит за границы слоя.
+- Имена свойств (`value`, `font`, `textAlign`) входят в сохранённый формат: переименование ломает загрузку проектов.

@@ -1,6 +1,6 @@
 # SlopeSpeedIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-SpeedometerIndicator) | [Следующий](RU-SpeedChartIndicator) | [English](SlopeSpeedIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-SlopeTextIndicator) | [Следующий](RU-TemperatureTextIndicator) | [English](SlopeSpeedIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,6 +9,7 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -31,39 +32,32 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Двухстрочный индикатор: верхняя строка — текущий уклон с типом-стрелкой
- * и процентом, нижняя — текущая скорость. Цвет уклона зависит от типа
- * (UP/DOWN/PLAIN). Использует и slope, и distance-сенсоры одновременно.
- */
+/* Индикатор «Уклон и скорость»: две строки текста - уклон со стрелкой и скорость. */
 public class SlopeSpeedIndicator extends Indicator {
 
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "slopeSpeed";
 
+    /* Префикс ключей локализации: Plugin.Indicator.slopeSpeed. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Источник slope-данных (тип уклона + процент). */
+    /* Датчик уклона (JSON "Slope"). */
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
 
-    /* Источник скорости (distance-сенсор, поле speed). */
+    /* Датчик дистанции (JSON "Distance"): из него берётся скорость. */
     private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
 
     {
-        /*
-         * Кастомный manager "slope" с фильтром group_id > 0 — нужны только
-         * атомы, привязанные к slope-группам (плагин их размечает в
-         * VelitaskPlagin.onSourceImported). Без группы строка уклона пустая.
-         */
+        /* Менеджер "slope": атомы уклона из таблицы sensors_slope_data по времени. */
         mSlope.addManager(
                 new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
                         .table(SlopeAtomProperty.TABLE_NAME)
-                        .where("group_id > 0")
                         .byTime()
                         .build()
         );
     }
 
-    /* Шрифт обеих строк, anonymous override для своего localization-key. */
+    /* Шрифт обеих строк (JSON "Font"), без цвета: цвета заданы отдельно. */
     private final FontProperty mFont = new FontProperty() {
         @Override
         public String getName() {
@@ -76,29 +70,43 @@ public class SlopeSpeedIndicator extends Indicator {
         }
     };
 
-    /* Цвета для трёх типов уклона. */
+    /* JSON-имя свойства «Цвет уклона (подъём)». */
     private static final String SLOPE_COLOR_UP = "slopeColorUp";
+    /* Цвет строки уклона на подъёме (по умолчанию 220, 80, 80). */
     private final ColorProperty mSlopeColorUp = new ColorProperty(
-            new Color(220, 80, 80), SLOPE_COLOR_UP,
-            localized(KEY + "." + SLOPE_COLOR_UP + ".title"));
+            new Color(220, 80, 80),
+            SLOPE_COLOR_UP,
+            localized(KEY + "." + SLOPE_COLOR_UP + ".title")
+    );
 
+    /* JSON-имя свойства «Цвет уклона (спуск)». */
     private static final String SLOPE_COLOR_DOWN = "slopeColorDown";
+    /* Цвет строки уклона на спуске (по умолчанию 80, 220, 80). */
     private final ColorProperty mSlopeColorDown = new ColorProperty(
-            new Color(80, 220, 80), SLOPE_COLOR_DOWN,
-            localized(KEY + "." + SLOPE_COLOR_DOWN + ".title"));
+            new Color(80, 220, 80),
+            SLOPE_COLOR_DOWN,
+            localized(KEY + "." + SLOPE_COLOR_DOWN + ".title")
+    );
 
+    /* JSON-имя свойства «Цвет уклона (равнина)». */
     private static final String SLOPE_COLOR_PLAIN = "slopeColorPlain";
+    /* Цвет строки уклона на равнине (по умолчанию серый). */
     private final ColorProperty mSlopeColorPlain = new ColorProperty(
-            Color.GRAY, SLOPE_COLOR_PLAIN,
-            localized(KEY + "." + SLOPE_COLOR_PLAIN + ".title"));
+            Color.GRAY,
+            SLOPE_COLOR_PLAIN,
+            localized(KEY + "." + SLOPE_COLOR_PLAIN + ".title")
+    );
 
-    /* Цвет нижней строки (скорость). */
+    /* JSON-имя свойства «Цвет скорости». */
     private static final String SPEED_COLOR = "speedColor";
+    /* Цвет строки скорости (по умолчанию белый). */
     private final ColorProperty mSpeedColor = new ColorProperty(
-            Color.WHITE, SPEED_COLOR,
-            localized(KEY + "." + SPEED_COLOR + ".title"));
+            Color.WHITE,
+            SPEED_COLOR,
+            localized(KEY + "." + SPEED_COLOR + ".title")
+    );
 
-    /* Выравнивание обеих строк (одинаковое для всего слоя). */
+    /* Выравнивание обеих строк (JSON "TextAlign"), по умолчанию по центру. */
     private final TextAlignProperty mTextAlign = new TextAlignProperty() {
         @Override
         public String getName() {
@@ -111,13 +119,28 @@ public class SlopeSpeedIndicator extends Indicator {
         }
     };
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: верх-справа, отступ 100/100, размер 400 x 200. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: слой 400x200 у правого верхнего угла, отступы сверху 100 и справа 100. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -126,15 +149,22 @@ public class SlopeSpeedIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств совпадает с порядком в JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
-            mSlope, mDistance, mFont,
-            mSlopeColorUp, mSlopeColorDown, mSlopeColorPlain,
-            mSpeedColor, mTextAlign
+            mSlope,
+            mDistance,
+            mFont,
+            mSlopeColorUp,
+            mSlopeColorDown,
+            mSlopeColorPlain,
+            mSpeedColor,
+            mTextAlign
         };
     }
 
     @Override
+    /* Шрифт - в группе «Шрифт», цвета и выравнивание - в «Внешний вид». */
     public void configureDisplay(DisplayConfig config) {
         config.set(mFont, PropertyGroup.FONT);
         config.set(mSlopeColorUp, PropertyGroup.APPEARANCE);
@@ -144,11 +174,8 @@ public class SlopeSpeedIndicator extends Indicator {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Один скин "neutral": все три цвета уклона + скорости — белые.
-     * Используется когда раскраска по типу уклона не нужна.
-     */
     @Override
+    /* Скин «Нейтральный»: все цвета становятся белыми. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("neutral", localized(KEY + ".skin.neutral"))
@@ -160,26 +187,17 @@ public class SlopeSpeedIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: рисует две строки. Верх — slope (если slope-атом есть),
-     * низ — speed (если distance-атом есть). Если оба null — индикатор
-     * полностью пустой.
-     */
     @Override
+    /* Рисование кадра: верхняя половина слоя - уклон, нижняя - скорость. */
     public void render(IndicatorContext indicatorContext) {
         SlopeSpeedContext ctx = (SlopeSpeedContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Время для slope и distance переводится отдельно — у них могут быть разные источники. */
-        long slopeRawTime = mSlope.convertToRawTime(ctx.player.time);
-        long distRawTime = mDistance.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            slopeRawTime = mSlope.clampToSensorRange(slopeRawTime);
-            distRawTime = mDistance.clampToSensorRange(distRawTime);
-        }
-        SlopeSensorAtom slope = mSlope.queryAtom("slope", slopeRawTime);
-        DistanceSensorAtom dist = mDistance.queryAtom(distRawTime);
+        /* Атомы уклона и дистанции на текущий момент; каждый может отсутствовать. */
+        SlopeSensorAtom slope = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        DistanceSensorAtom dist = ctx.distance.queryAtom();
 
+        /* Нет ни того, ни другого - ничего не рисуем. */
         if (slope == null && dist == null) {
             return;
         }
@@ -189,51 +207,58 @@ public class SlopeSpeedIndicator extends Indicator {
         Font font = ctx.font.toFont(ctx.scale);
         g.setFont(font);
 
-        /* Слой делится пополам: верхняя половина — slope, нижняя — скорость. */
+        /* Каждая строка занимает половину высоты слоя. */
         int halfHeight = ctx.height / 2;
 
+        /* Верхняя строка: стрелка и процент уклона текущего атома, цвет по типу. */
         if (slope != null) {
-            /* Стрелка по типу уклона: ▲ (UP), ▼ (DOWN), — (PLAIN/прочее). */
+            /* Стрелка по типу уклона: спуск, подъём, равнина. */
             String arrow = switch (slope.slopeType) {
-                case SlopeSensorAtom.TYPE_DOWN -> "▼";
-                case SlopeSensorAtom.TYPE_UP -> "▲";
-                default -> "—";
+                case SlopeSensorAtom.TYPE_DOWN ->
+                    "▼";
+                case SlopeSensorAtom.TYPE_UP ->
+                    "▲";
+                default ->
+                    "—";
             };
 
-            /* Процент уклона из высоты (а не из distance, как в SlopeText). */
+            /* Процент считается по приращениям атома (высота / дистанция * 100). */
             float percent = slope.getElevationPercent();
             String text = String.format("%s %.1f%%", arrow, percent);
 
-            /* Цвет по типу уклона. */
+            /* Цвет строки уклона по типу. */
             Color color = switch (slope.slopeType) {
-                case SlopeSensorAtom.TYPE_UP -> ctx.slopeColorUp.value;
-                case SlopeSensorAtom.TYPE_DOWN -> ctx.slopeColorDown.value;
-                default -> ctx.slopeColorPlain.value;
+                case SlopeSensorAtom.TYPE_UP ->
+                    ctx.slopeColorUp.value;
+                case SlopeSensorAtom.TYPE_DOWN ->
+                    ctx.slopeColorDown.value;
+                default ->
+                    ctx.slopeColorPlain.value;
             };
             g.setColor(color);
 
             ctx.textAlign.drawText(g, text, ctx.width, halfHeight);
         }
 
+        /* Нижняя строка: скорость. */
         if (dist != null) {
-            /*
-             * Скорость: speed хранится в "1/1 000 000 km/h" → /1_000_000.0
-             * (отличается от Speedometer, где /1000.0; разные единицы данных).
-             */
-            double speedKmH = dist.speed / 1_000_000.0;
+            /* Скорость атома хранится в 1/1000 км/ч; деление на тысячу даёт км/ч. */
+            double speedKmH = dist.speed / 1000.0;
             String text = String.format(localized(KEY + ".speedText.format"), speedKmH);
 
             g.setColor(ctx.speedColor.value);
-            /* Translate в нижнюю половину, drawText, отмена translate. */
+            /* Сдвиг вниз на половину высоты, затем возврат. */
             g.translate(0, halfHeight);
             ctx.textAlign.drawText(g, text, ctx.width, halfHeight);
             g.translate(0, -halfHeight);
         }
     }
 
-    /* Контекст с снимками всех свойств. */
+    /* Значения свойств на текущий кадр. Создаётся в createContext(frame). */
     public class SlopeSpeedContext extends IndicatorContext {
 
+        public final SlopeAtomProperty.SensorContext slope;
+        public final DistanceSensorProperty.SensorContext distance;
         public final FontProperty.FontContext font;
         public final ColorProperty.ColorContext slopeColorUp;
         public final ColorProperty.ColorContext slopeColorDown;
@@ -241,52 +266,69 @@ public class SlopeSpeedIndicator extends Indicator {
         public final ColorProperty.ColorContext speedColor;
         public final TextAlignProperty.TextAlignContext textAlign;
 
-        public SlopeSpeedContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            font = mFont.createContext();
-            slopeColorUp = mSlopeColorUp.createContext();
-            slopeColorDown = mSlopeColorDown.createContext();
-            slopeColorPlain = mSlopeColorPlain.createContext();
-            speedColor = mSpeedColor.createContext();
-            textAlign = mTextAlign.createContext();
+        public SlopeSpeedContext(FrameContext frame) {
+            super(frame);
+            slope = mSlope.createContext(frame);
+            distance = mDistance.createContext(frame);
+            font = mFont.createContext(frame);
+            slopeColorUp = mSlopeColorUp.createContext(frame);
+            slopeColorDown = mSlopeColorDown.createContext(frame);
+            slopeColorPlain = mSlopeColorPlain.createContext(frame);
+            speedColor = mSpeedColor.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new SlopeSpeedContext(player, canvas);
+    /* Фабрика контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new SlopeSpeedContext(frame);
     }
 }
 ```
 
+Формат сохранения индикатора описан на странице [SlopeSpeedIndicator JSON](RU-SlopeSpeedIndicator-JSON). Руководство для пользователя: [Уклон и скорость](RU-User-SlopeSpeedIndicator).
+
 ## Назначение
 
-`SlopeSpeedIndicator` — компактный двухстрочный индикатор: сверху — текущий уклон с типом-стрелкой (▲ / ▼ / —) и процентом, снизу — текущая скорость. Цвет уклона зависит от типа (UP/DOWN/PLAIN), цвет скорости настраивается отдельно. Один скин «neutral» обнуляет цветовое кодирование (всё белое).
+`SlopeSpeedIndicator` (имя в JSON `slopeSpeed`, название в интерфейсе «Уклон и скорость») показывает две строки текста: сверху уклон со стрелкой и процентом (цвет зависит от подъёма, спуска или равнины), снизу текущую скорость в км/ч.
 
 ## Как работает
 
-**Данные.** Два сенсора одновременно: [`SlopeAtomProperty`][javadoc-SlopeAtomProperty] для текущего [`SlopeSensorAtom`][javadoc-SlopeSensorAtom] и [`DistanceSensorProperty`][javadoc-DistanceSensorProperty] для [`DistanceSensorAtom`][javadoc-DistanceSensorAtom]. Кастомный slope-manager `"slope"` фильтрует `WHERE group_id > 0` — берутся только атомы, размеченные в slope-группы при импорте source ([`VelitaskPlagin.onSourceImported`](RU-VelitaskPlagin)). Если оба атома `null` — индикатор пустой.
+### Данные
 
-**Настройки.** Восемь свойств: два источника (slope + distance), [`FontProperty`][javadoc-FontProperty], три [`ColorProperty`][javadoc-ColorProperty] (для UP/DOWN/PLAIN), [`ColorProperty`][javadoc-ColorProperty] для скорости, [`TextAlignProperty`][javadoc-TextAlignProperty] (одно выравнивание для обеих строк).
+- Два датчика: `SlopeAtomProperty` (JSON-ключ `Slope`, «Уклон») и `DistanceSensorProperty` (JSON-ключ `Distance`, «Дистанция»). Оба запрашиваются на время кадра и могут быть пустыми независимо друг от друга.
+- Уклон: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. Менеджер `slope` выбирает атом по времени (`byTime`) из таблицы `sensors_slope_data`.
+- Скорость: `ctx.distance.queryAtom()`; поле `speed` хранится в 1/1000 км/ч, поэтому км/ч получается делением на 1000.
+- Процент уклона берётся у атома: `slope.getElevationPercent()` — отношение приращения высоты к приращению дистанции в окне атома, умноженное на 100; при нулевом приращении — 0. Группы уклона (`slope_groups`) индикатор не использует.
 
-**Рисование.** Слой делится на две половины (`halfHeight`). Верх: стрелка по типу уклона + процент через `slope.getElevationPercent()` (процент по высоте, в отличие от `SlopeTextIndicator`, где из `slopePercent` группы), цвет по типу. Низ: скорость, формат `speed / 1_000_000.0` (sensor-формат «1/1 000 000 km/h»; отличается от Speedometer, где /1000), нижняя строка через `g.translate(0, halfHeight)` + drawText + восстановление translate.
+### Настройки
+
+| JSON-ключ | Тип SDK | По умолчанию | Роль |
+|---|---|---|---|
+| `Slope` | `SlopeAtomProperty` | не выбран | Датчик уклона. |
+| `Distance` | `DistanceSensorProperty` | не выбран | Датчик скорости. |
+| `Font` | `FontProperty` | `Dialog`, обычный, 48 | Шрифт обеих строк; цвета заданы отдельно. |
+| `slopeColorUp` | `ColorProperty` | 220, 80, 80 | Цвет строки уклона на подъёме. |
+| `slopeColorDown` | `ColorProperty` | 80, 220, 80 | Цвет строки уклона на спуске. |
+| `slopeColorPlain` | `ColorProperty` | 128, 128, 128 | Цвет строки уклона на равнине. |
+| `speedColor` | `ColorProperty` | 255, 255, 255 | Цвет строки скорости. |
+| `TextAlign` | `TextAlignProperty` | 4 (по центру) | Положение обеих строк в своей половине слоя (0..8). |
+
+`Font` вынесен в группу «Шрифт», остальные настройки (кроме датчиков) — в «Внешний вид». Скин «Нейтральный» (`neutral`) делает все четыре цвета белыми.
+
+Формат строки скорости берётся из локализации `speedText.format` (в русской локали `%.1f км/ч`); строка уклона всегда `"<стрелка> <процент с одним знаком>%"`.
+
+### Рисование
+
+1. Нет ни атома уклона, ни атома дистанции — кадр остаётся пустым.
+2. Слой делится на две половины по высоте.
+3. Если атом уклона есть: стрелка `▼` (спуск), `▲` (подъём) или `—` (равнина), процент `%.1f%%`, цвет по типу; текст выводится `textAlign.drawText` в верхней половине.
+4. Если атом дистанции есть: строка скорости цветом `speedColor`; контекст сдвигается на половину высоты вниз, строка выводится в нижней половине, сдвиг возвращается.
 
 ## Особенности и ограничения
 
-- **`speed` делится на 1_000_000.0**, а в [`SpeedometerIndicator`](RU-SpeedometerIndicator) — на 1000.0. Разные единицы у того же поля атома — потенциальный источник ошибок при копировании кода. Смотрите формат в строке локализации `speedText.format`.
-- **`slopeType.PLAIN` и неизвестные типы** оба отображаются как «—» — намеренное упрощение для двухстрочного формата.
-- **`slope.getElevationPercent()`** считается из изменения высоты конкретного атома, а не из `slopePercent` группы (как в `SlopeTextIndicator`). Поэтому может быть «дёрганным» по сравнению с group-aware версией.
-- Если у source нет slope-сенсора, верхняя строка пустая (но скорость всё равно показывается).
-
-[javadoc-SlopeAtomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SlopeAtomProperty.html
-[javadoc-SlopeSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/SlopeSensorAtom.html
-[javadoc-DistanceSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DistanceSensorProperty.html
-[javadoc-DistanceSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/DistanceSensorAtom.html
-[javadoc-FontProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontProperty.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-
-
-
-
-
+- **Не зависит от групп.** Тип и процент берутся из самого атома, а не из `slope_groups`.
+- **Знак процента.** Для спуска процент отрицателен.
+- **Единицы фиксированы.** Скорость всегда в км/ч, настройки единиц измерения нет.
+- **Одна строка на половину.** Длинный текст при крупном шрифте может выходить за границы своей половины слоя.

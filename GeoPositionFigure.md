@@ -1,10 +1,10 @@
 # GeoPositionFigure
 
-[Up](Code) | [Previous](GeoFigureContext) | [Next](GeoTrackFigure) | [Русский](RU-GeoPositionFigure)
+[Up](Code) | [Previous](GeoTrackFigure) | [Next](GeoPlaceBoundaryFigure) | [Русский](RU-GeoPositionFigure)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [GeoPositionFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPositionFigure.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [GeoPositionFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPositionFigure.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.geo;
@@ -23,35 +23,39 @@ import com.velitask.sdk.properties.SizeProperty;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.geom.Point2D;
 
-/*
- * Figure for GeoMapIndicator: round "you are here" marker at the current geo position.
- * Position is read from its own GeoSensorProperty (can be the same sensor as
- * GeoMap's or another one).
- */
+/* The "Position marker" figure: a dot at the current position. */
 public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
+    /* Figure name (the type field in the figure JSON). */
     public static final String NAME = "position";
 
-    /* Base localization key in the GeoMap.position namespace. */
+    /* Prefix of the localization keys. */
     private static final String KEY = GeoMapIndicator.KEY + "." + NAME;
 
-    /* Own geo sensor for the marker (can differ from the map sensor). */
+    /* Geo sensor of the figure; the current point is taken from it. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
-    /* Marker fill. Default is blue. */
+    /* Name of the fill property. */
     private static final String FILL_COLOR = "fillColor";
+    /* Marker fill, blue (0, 0, 200) by default. */
     private final ColorProperty mFillColor = new ColorProperty(
-            new Color(0, 0, 200), FILL_COLOR,
-            localized(KEY + "." + FILL_COLOR + ".title"));
+            new Color(0, 0, 200),
+            FILL_COLOR,
+            localized(KEY + "." + FILL_COLOR + ".title")
+    );
 
-    /* Marker border color. */
+    /* Name of the stroke property. */
     private static final String BORDER_COLOR = "borderColor";
+    /* Marker stroke, white by default. */
     private final ColorProperty mBorderColor = new ColorProperty(
-            Color.WHITE, BORDER_COLOR,
-            localized(KEY + "." + BORDER_COLOR + ".title"));
+            Color.WHITE,
+            BORDER_COLOR,
+            localized(KEY + "." + BORDER_COLOR + ".title")
+    );
 
-    /* Marker size in pixels, 4..100, default 30. */
+    /* Marker diameter in pixels: 4..100, 30 by default. */
     private final SizeProperty mSize = new SizeProperty() {
         {
             setRange(4, 100);
@@ -63,48 +67,48 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
+    @Override
+    public String getName() {
+        return NAME;
+    }
 
     @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    /* Geo, fillColor, borderColor, size are saved. */
     public IProperty[] defineProperties() {
         return new IProperty[]{mGeoSensor, mFillColor, mBorderColor, mSize};
     }
 
     @Override
+    /* The size is shown as a counter with arrows. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mFillColor, PropertyGroup.APPEARANCE);
         config.set(mBorderColor, PropertyGroup.APPEARANCE);
         config.set(mSize, PropertyGroup.APPEARANCE, DisplayHint.SPINNER);
     }
 
-    /*
-     * Render: requests the current geo atom, projects lat/lon into screen
-     * coordinates through GeoFigureContext, draws a filled circle + border.
-     */
     @Override
+    /* Takes the current point, converts it to screen coordinates and draws a circle with a stroke. */
     public void render(GeoFigureContext baseCtx) {
         PositionContext ctx = (PositionContext) baseCtx;
-        /* Exit if the map is not initialized or the sensor is not bound. */
-        if (ctx.zoom == null || ctx.sensorId == 0) {
+        if (ctx.zoom == null || ctx.position.sensorId == 0) {
             return;
         }
 
-        /* Standard UTC → raw-time + preview clamp. */
-        long rawTime = mGeoSensor.convertToRawTime(ctx.indicator.player.time);
-        if (ctx.indicator.player.isPreview) {
-            rawTime = mGeoSensor.clampToSensorRange(rawTime);
-        }
-        GeoSensorAtom atom = mGeoSensor.queryAtom(rawTime);
+        GeoSensorAtom atom = ctx.position.queryAtom();
         if (atom == null) {
             return;
         }
 
-        /* lat/lon → screen pixel through the parent helper. */
-        int cx = ctx.toScreenX(atom.lon);
-        int cy = ctx.toScreenY(atom.lat);
+        Point2D.Double pt = ctx.toScreen(atom.lat, atom.lon);
+        int cx = (int) pt.x;
+        int cy = (int) pt.y;
 
-        /* Size accounting for canvas scale; min 1px protection. */
+        /* The diameter is multiplied by the layer scale; the stroke is 2 wide, taking the scale into account. */
         int size = Math.max(1, (int) Math.round(ctx.size * ctx.scale));
         int x = cx - size / 2;
         int y = cy - size / 2;
@@ -113,32 +117,32 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
         g.setColor(ctx.fill);
         g.fillOval(x, y, size, size);
 
-        /* Border with fixed thickness 2 (accounting for scale). */
         g.setColor(ctx.border);
         g.setStroke(new BasicStroke((float) Math.max(1, 2 * ctx.scale)));
         g.drawOval(x, y, size, size);
     }
 
     @Override
+    /* Creation of the context from the indicator context. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         PositionContext ctx = new PositionContext((GeoMapIndicator.GeoMapContext) indCtx);
         return ctx;
     }
 
-    /* Context with snapshots of all properties at creation time. */
+    /* Figure context: property values for the frame. */
     public class PositionContext extends GeoFigureContext {
 
-        public final long sensorId;
+        public final GeoSensorProperty.GeoSensorContext position;
         public final Color fill;
         public final Color border;
         public final int size;
 
         public PositionContext(GeoMapIndicator.GeoMapContext indCtx) {
             super(indCtx);
-            sensorId = mGeoSensor.getSensorId();
-            fill = mFillColor.createContext().value;
-            border = mBorderColor.createContext().value;
-            size = mSize.createContext().value;
+            position = mGeoSensor.createContext(indCtx);
+            fill = mFillColor.get(indCtx);
+            border = mBorderColor.get(indCtx);
+            size = mSize.get(indCtx);
         }
     }
 
@@ -147,28 +151,19 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
 ## Purpose
 
-`GeoPositionFigure` is a figure for [`GeoMapIndicator`](GeoMapIndicator) that draws a round "you are here" marker at the current geo position on the map. Used as a real-time indication: the point moves along the map with playback.
+`GeoPositionFigure` draws a round marker of the current position on the map: a filled dot with a stroke. Together with [GeoTrackFigure](GeoTrackFigure) it is part of the default figure set of [GeoMapIndicator](GeoMapIndicator). If the map center follows the carrier, the marker stands in the center of the frame (or in the bottom third, if that position is selected).
 
 ## How it works
 
-**Data.** Own [`GeoSensorProperty`][javadoc-GeoSensorProperty] (can match the map sensor or be another one — for example, main track on the map, marker from another recording). Requests a [`GeoSensorAtom`][javadoc-GeoSensorAtom] at the current time with UTC→raw conversion and preview clamp.
+**Data.** From `GeoSensorProperty`, `ctx.position.queryAtom()` reads the `GeoSensorAtom` of the current moment. If the zoom of the indicator is `null`, `sensorId == 0`, or there is no atom, the figure draws nothing. Latitude and longitude are taken directly from `atom.lat` and `atom.lon`.
 
-**Settings.** Four properties: geo source, fill [`ColorProperty`][javadoc-ColorProperty], border [`ColorProperty`][javadoc-ColorProperty], [`SizeProperty`][javadoc-SizeProperty] (marker diameter, 4..100, default 30, rendered as `SPINNER`).
+**Settings.** Four properties in the figure JSON: `Geo`, `fillColor` (blue (0, 0, 200)), `borderColor` (white) and `size` (`SizeProperty`, range 4..100, 30 by default). The colors are read as `mFillColor.get(indCtx)`, the size as `mSize.get(indCtx)`.
 
-**Drawing.** lat/lon from the atom is projected through [`GeoFigureContext.toScreenX/Y`](GeoFigureContext) → pixel center of the marker. `fillOval` for fill, `drawOval` for border with fixed thickness 2px (accounting for canvas scale). Marker is centered relative to (cx, cy).
+**Drawing.** `toScreen(atom.lat, atom.lon)` ([GeoFigureContext](GeoFigureContext)) gives the center of the marker. The diameter equals `size × scale` (at least 1 pixel). First `fillOval` paints the circle, then `drawOval` draws the stroke with a thickness of `max(1, 2 × scale)`.
 
 ## Features and limitations
 
-- **Own sensor** independent of the map sensor — allows showing another point (for example, skaters on one map, each with their own marker).
-- **Without an atom → draws nothing.** Marker disappears when player time is outside the sensor range.
-- **Size in base pixels**, scale is applied during render (`size * ctx.scale`). This gives "honest" scaling when exporting to 4K, etc.
-- **Border `2 * scale`** — hardcoded. Not configurable; increase it if stronger contrast is needed.
-
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-GeoSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/GeoSensorAtom.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-SizeProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SizeProperty.html
-
-
-
-
+- The marker is always a circle; the rotation of the map does not affect it, and it does not show the direction of movement.
+- The coordinates are taken from the atom without interpolation by `rawTime`, whereas the map center in [GeoMapIndicator](GeoMapIndicator) is calculated from `calcLat` / `calcLon`. If the track points are sparse, the marker may lag slightly behind the map center between points.
+- The marker is not clipped by the rounded corners of the map frame: it is drawn after the indicator, on top of the frame.
+- The `Geo` property is not declared in `configureDisplay()`, so it does not appear as a separate row in the list of figure settings.

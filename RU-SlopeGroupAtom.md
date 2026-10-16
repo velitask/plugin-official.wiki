@@ -1,6 +1,6 @@
 # SlopeGroupAtom
 
-[Вверх](RU-Code) | [Предыдущий](RU-SlopeGroup) | [Следующий](RU-GeoFigureContext) | [English](SlopeGroupAtom)
+[Вверх](RU-Code) | [Предыдущий](RU-SlopeGroup) | [Следующий](RU-MillimetersChart) | [English](SlopeGroupAtom)
 
 ## Полный исходник с краткими пояснениями
 
@@ -10,93 +10,92 @@
 package com.velitask.plugin.official.slope;
 
 /*
- * Plain row-DTO для таблицы slope_groups в БД плагина. Маппится по reflection
- * из PluginDatabase queries — имя поля = имя колонки. Все поля public — для
- * прямой инициализации в SlopeGroup.buildAtom() и из SQL.
+ * Строка таблицы slope_groups. Поля публичные: плагин читает их из БД
+ * по именам колонок (SELECT *).
  */
 public class SlopeGroupAtom {
 
-    /* DB-id (slope_groups.id). При вставке = 0, после получения generated id заполняется. */
+    /* Первичный ключ строки. */
     public long id;
-
-    /* Sensor, к которому относится группа (slope_groups.sensor_id). */
+    /* Сенсор уклона, которому принадлежит группа. */
     public long sensor_id;
 
-    /* Порядковый номер группы в треке (0,1,2,... в порядке timeRaw). */
+    /* Порядковый номер группы в сенсоре. */
     public int measureIndex;
-
-    /* Raw start-of-group timestamp в БД-домене (без profile shift). */
     public long timeRaw;
-
-    /* Длительность группы в миллисекундах. */
     public long duration;
 
-    /* Дистанция начала группы (мм от старта трека). */
+    /* Дистанция начала группы и её длина (мм). */
     public long distance;
-
-    /* Δ-дистанция группы: distance + distanceDelta = конец группы. */
     public long distanceDelta;
 
-    /* Высота начала группы (мм). */
+    /* Высота в начале группы и её приращение за группу (мм). */
     public int elevation;
-
-    /* Δ-высота группы: elevation + elevationDelta = конец группы. */
     public int elevationDelta;
 
-    /* Накопленный подъём внутри группы (всегда >= 0, в мм). */
+    /* Набор высоты и сброс высоты (отрицательный) внутри группы. */
     public int eleUp;
-
-    /* Накопленный спуск внутри группы (всегда <= 0, в мм). */
     public int eleDown;
 
-    /* Тип группы: -1 = down, 0 = plain, 1 = up. */
+    /* Тип уклона (-1 спуск, 0 равнина, 1 подъём) и процент, умноженный на 100. */
     public int slopeType;
-
-    /*
-     * Средний процент уклона по группе, scaled ×100.
-     * 10000 = 100 %, 1500 = 15 %.
-     */
     public int slopePercent;
 }
 ```
 
 ## Назначение
 
-`SlopeGroupAtom` — DTO (data transfer object) одной строки таблицы `slope_groups` в БД плагина. Используется в двух направлениях: построение через [`SlopeGroup.buildAtom()`](RU-SlopeGroup) и сохранение в БД через [`VelitaskPlagin.onSourceImported`](RU-VelitaskPlagin); чтение через прямой SQL в [`SlopeChartIndicator`](RU-SlopeChartIndicator) и [`SlopeTextIndicator`](RU-SlopeTextIndicator) (reflection-маппинг по имени поля).
+`SlopeGroupAtom` — объект-строка таблицы `slope_groups` базы плагина. Результат `SlopeGroup.buildAtom` записывается в таблицу, а индикаторы читают строки обратно запросом `SELECT *` с отображением по именам колонок на публичные поля.
 
 ## Как работает
 
-**Структура.** Plain Java object без логики — все поля `public`, без getter/setter. Имена полей **точно совпадают** с именами колонок в таблице:
+Схема таблицы из `src/main/resources/sql/setup/create.sql`:
 
 ```sql
-CREATE TABLE slope_groups (
+CREATE TABLE IF NOT EXISTS ${table:slope_groups} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sensor_id INTEGER NOT NULL,
-    measureIndex INTEGER,
-    timeRaw INTEGER,
-    duration INTEGER,
-    distance INTEGER,
-    distanceDelta INTEGER,
-    elevation INTEGER,
-    elevationDelta INTEGER,
-    eleUp INTEGER,
-    eleDown INTEGER,
-    slopeType INTEGER,
-    slopePercent INTEGER
-)
+
+    measureIndex INTEGER NOT NULL,
+    timeRaw INTEGER NOT NULL,
+    duration INTEGER NOT NULL,
+
+    distance INTEGER NOT NULL,
+    distanceDelta INTEGER NOT NULL,
+
+    elevation INTEGER NOT NULL,
+    elevationDelta INTEGER NOT NULL,
+
+    eleUp INTEGER NOT NULL,
+    eleDown INTEGER NOT NULL,
+
+    slopeType INTEGER NOT NULL,
+    slopePercent INTEGER NOT NULL
+);
+
+CREATE INDEX idx_slope_groups_sensor ON ${table:slope_groups} (sensor_id);
+CREATE INDEX idx_slope_groups_distance ON ${table:slope_groups} (distance);
 ```
 
-**Маппинг.** [`PluginDatabase.queryList(sql, SlopeGroupAtom.class, params)`](https://github.com/velitask/velitask-sdk) использует reflection: для каждой колонки в результате ищет одноимённое public поле и присваивает значение.
+| Поле | Колонка | Смысл |
+|---|---|---|
+| `id` | `id` | Первичный ключ, автоинкремент. |
+| `sensor_id` | `sensor_id` | Сенсор уклона, которому принадлежит группа. |
+| `measureIndex` | `measureIndex` | Порядковый номер группы внутри сенсора (с нуля). |
+| `timeRaw`, `duration` | то же | Начало группы во времени источника и её длительность. |
+| `distance`, `distanceDelta` | то же | Дистанция начала группы и её длина, мм. |
+| `elevation`, `elevationDelta` | то же | Высота в начале группы и приращение за группу, мм. |
+| `eleUp`, `eleDown` | то же | Суммы положительных и отрицательных приращений высоты; `eleDown` отрицательное. |
+| `slopeType` | `slopeType` | `-1` спуск, `0` равнина, `1` подъём. |
+| `slopePercent` | `slopePercent` | Процент уклона, умноженный на 100. |
+
+Рядом в той же схеме есть таблица связи `slope_atom_groups (atom_id PRIMARY KEY, group_id NOT NULL)` с индексом `idx_slope_atom_groups_group`: она связывает строки `sensors_slope_data.data_id` с группой, но в этом классе не отражена.
+
+Таблицы заполняются в `VelitaskPlagin.onSourceImported`: сначала удаляются старые группы сенсора, затем вставляются новые. Читают таблицу [SlopeTextIndicator](RU-SlopeTextIndicator) и [SlopeChartIndicator](RU-SlopeChartIndicator).
 
 ## Особенности и ограничения
 
-- **Имена полей чувствительны** — они должны совпадать с SELECT alias'ами / column names. Изменение имени поля = breaking change для SQL.
-- **`sensor_id` со snake_case** — не `sensorId`, чтобы соответствовать column name. Единственное место с snake_case в плагине; намеренно.
-- **`int` vs `long`** — `distance/duration/timeRaw` это `long` (большие значения, до 2.1×10⁹ мм ≈ 2100 км безопасно), `elevation/eleUp/eleDown` это `int` (высоты в мм, до 2.1×10⁶ м хватит навсегда).
-- **`slopePercent` scaled ×100** — для int-хранения с нужной точностью. См. также [`SlopeGroup.buildAtom()`](RU-SlopeGroup) Особенности.
-- **`eleDown` хранится отрицательным** — в индикаторах берётся `Math.abs()` для отображения.
-
-
-
-
-
+- Класс — простой контейнер без логики; поля должны оставаться публичными и совпадать по именам с колонками, иначе отображение при `SELECT *` не заполнит их.
+- Имя поля `sensor_id` намеренно с подчёркиванием, как в колонке.
+- Типы Java (`long`, `int`) уже, чем 64-битный `INTEGER` SQLite: высоты и проценты должны помещаться в `int`.
+- Индексы по `sensor_id` и `distance` нужны запросам индикаторов (поиск по сенсору и диапазону дистанций).

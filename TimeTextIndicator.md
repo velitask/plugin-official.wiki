@@ -1,14 +1,15 @@
 # TimeTextIndicator
 
-[Up](Code) | [Previous](VelitaskPlagin) | [Next](DistanceTextIndicator) | [Русский](RU-TimeTextIndicator)
+[Up](Code) | [Previous](CadenceTextIndicator) | [Next](SubtitlesIndicator) | [Русский](RU-TimeTextIndicator)
 
-## Full source code with brief explanations
+## Full source with short comments
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [TimeTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/TimeTextIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [TimeTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/TimeTextIndicator.java): production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -16,11 +17,14 @@ import com.velitask.sdk.IndicatorSkinTransfer;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.FontColorProperty;
 import com.velitask.sdk.properties.IProperty;
+import com.velitask.sdk.properties.LongestDurationStrategy;
 import com.velitask.sdk.properties.PropertyGroup;
+import com.velitask.sdk.properties.SourceProperty;
 import com.velitask.sdk.properties.StringProperty;
 import com.velitask.sdk.properties.TextAlignProperty;
 import com.velitask.sdk.properties.TextTemplateProperty;
 import com.velitask.sdk.properties.TimeZoneProperty;
+import com.velitask.units.duration.Duration;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -34,44 +38,61 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Text time indicator: shows current player time in the selected zone,
- * plus elapsed time since project start and remaining time until the end.
- * Format is configured by DateTimeFormatter pattern; template combines variables.
- */
 public class TimeTextIndicator extends Indicator {
 
-    /* Stable technical indicator name. */
+    /* Indicator name; the full layer name in JSON: com.velitask.plagin.official.timeText. */
     public static final String NAME = "timeText";
 
-    /* Base localization key for this indicator. */
+    /* Prefix of the indicator's localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Font + main text color. */
+    /* Reference source: {passed} and {left} are calculated from its start and end. */
+    /* Accepts only sources with a positive duration. */
+    private final SourceProperty mReferenceSource = new SourceProperty(
+            null,
+            src -> src != null && src.getDuration() > 0L
+    ) {
+        @Override
+        public String getName() {
+            return "referenceSource";
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".referenceSource.title");
+        }
+    };
+
+    /* Font and text color. */
     private final FontColorProperty mFont = new FontColorProperty();
 
-    /* Alignment of the ready string inside the layer. */
+    /* Text alignment inside the layer (centered by default). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /* Display timezone; UTC from player → user-selected zone. */
+    /* Time zone for {curr}; the system one by default. */
     private final TimeZoneProperty mTimeZone = new TimeZoneProperty();
 
-    /* Pattern for current time, for example "yyyy-MM-dd HH:mm:ss". */
+    /* Date and time format for {curr} (a DateTimeFormatter pattern). */
     private final StringProperty mTimeFormat = new StringProperty(
             localized(KEY + ".timeFormat.default"),
             "timeFormat",
             localized(KEY + ".timeFormat.title")
     );
 
-    /* Pattern for duration (passed/left), for example "HH:mm:ss". */
+    /* Duration format for {passed} and {left} (tokens d, H, m, s). */
     private final StringProperty mDurationFormat = new StringProperty(
             localized(KEY + ".durationFormat.default"),
             "durationFormat",
             localized(KEY + ".durationFormat.title")
     );
 
-    /* String template: curr / tzid / passed / left variables. */
+    /* Text template with the variables curr, tzid, passed, left. */
     private final TimeTextTemplateProperty mTemplate = new TimeTextTemplateProperty();
+
+    /* If the user has not chosen a source, the source with the longest duration becomes the reference. */
+    public TimeTextIndicator() {
+        mReferenceSource.setStrategy(new LongestDurationStrategy());
+    }
 
     private TextTemplateProperty getTemplate() {
         return mTemplate;
@@ -97,11 +118,8 @@ public class TimeTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Initial layout: indicator appears top-left, right offset 300 / bottom 100,
-     * base size 600 x 300.
-     */
     @Override
+    /* Default maket: top left, layer 600 x 300. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -110,19 +128,18 @@ public class TimeTextIndicator extends Indicator {
     }
 
     @Override
+    /* The property order defines the order in the panel and in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
+            mReferenceSource,
             mFont, mTextAlign,
             mTimeZone, mTimeFormat, mDurationFormat,
             getTemplate()
         };
     }
 
-    /*
-     * Property grouping in UI: alignment, zone, and both formats go to APPEARANCE.
-     * Font+color and template use their standard groups.
-     */
     @Override
+    /* Four properties are shown in the "Appearance" group. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
         config.set(mTimeZone, PropertyGroup.APPEARANCE);
@@ -130,12 +147,8 @@ public class TimeTextIndicator extends Indicator {
         config.set(mDurationFormat, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Two built-in skins:
-     *   compact — short template without labels;
-     *   withZone — extended, adds timezone name.
-     */
     @Override
+    /* Both skins change only the text template. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("compact", localized(KEY + ".skin.compact"))
@@ -147,42 +160,45 @@ public class TimeTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: computes current time, elapsed, remaining; formats through
-     * DateTimeFormatter; assembles string through template; draws with antialiasing.
-     */
     @Override
+    /* Rendering of a single frame. */
     public void render(IndicatorContext indicatorContext) {
         TimeTextContext ctx = (TimeTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Player time and period bounds — all in UTC milliseconds. */
         long time = ctx.player.time;
-        long passed = time - ctx.player.period.start;
-        long left = ctx.player.period.end - time;
+        long periodStart;
+        long periodEnd;
+        /* A reference source is selected and has a duration: the period is taken from it, otherwise from the project period. */
+        if (ctx.refSource.sourceId != 0L && ctx.refSource.duration > 0L) {
+            periodStart = ctx.refSource.startTime;
+            periodEnd = ctx.refSource.endTime;
+        } else {
+            periodStart = ctx.player.period.start;
+            periodEnd = ctx.player.period.end;
+        }
+        /* passed - from the start of the period, left - to its end. */
+        long passed = time - periodStart;
+        long left = periodEnd - time;
 
-        /*
-         * Timezone from settings + parsers for both patterns.
-         * parseFormatter silently falls back on invalid input.
-         */
         ZoneId zone = ctx.timeZone.zoneId;
+        /* An invalid time format is replaced with a fallback one. */
         DateTimeFormatter timeFmt = parseFormatter(ctx.timeFormat.value, "yyyy-MM-dd HH:mm:ss");
-        DateTimeFormatter durFmt = parseFormatter(ctx.durationFormat.value, "HH:mm:ss");
 
-        /* Format three values and the human-readable zone name. */
         String currStr = timeFmt.format(
                 LocalDateTime.ofInstant(Instant.ofEpochMilli(time), zone)
         );
+        /* The full name of the zone in the system language. */
         String tzidStr = zone.getDisplayName(TextStyle.FULL, Locale.getDefault());
-        String passedStr = formatDuration(passed, durFmt);
-        String leftStr = formatDuration(left, durFmt);
+        /* Durations are formatted by Duration.format: negative values are treated as zero. */
+        String passedStr = Duration.format(passed, ctx.durationFormat.value);
+        String leftStr = Duration.format(left, ctx.durationFormat.value);
 
-        /* Template assembles the final string from four variables. */
+        /* The order of the values matches the order of the variables in defineVars(). */
         String text = ctx.template.makeText(currStr, tzidStr, passedStr, leftStr);
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        /* Font with scale, color from FontColorContext, drawing through TextAlign. */
         Font font = ctx.text.toFont(ctx.scale);
         g.setFont(font);
         g.setColor(ctx.text.color.value);
@@ -190,19 +206,7 @@ public class TimeTextIndicator extends Indicator {
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Duration is formatted as UTC LocalDateTime from 0:
-     * pattern "HH:mm:ss" gives "00:01:23" for 83000 ms.
-     * Math.max(0, ...) protects from negative values.
-     */
-    private static String formatDuration(long durationMs, DateTimeFormatter fmt) {
-        LocalDateTime dt = LocalDateTime.ofInstant(
-                Instant.ofEpochMilli(Math.max(0, durationMs)),
-                ZoneId.of("UTC"));
-        return fmt.format(dt);
-    }
-
-    /* Safe pattern parser: returns fallback on IllegalArgumentException. */
+    /* Format parsing with a fallback on error. */
     private static DateTimeFormatter parseFormatter(String pattern, String fallback) {
         try {
             return DateTimeFormatter.ofPattern(pattern);
@@ -211,10 +215,7 @@ public class TimeTextIndicator extends Indicator {
         }
     }
 
-    /*
-     * Template with variables curr / tzid / passed / left.
-     * Two skins: compact (minimum fields), withZone (with zone name).
-     */
+    /* The "Text Template" property with four variables. */
     static class TimeTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
@@ -222,11 +223,13 @@ public class TimeTextIndicator extends Indicator {
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
         @Override
+        /* The default template is a localized string. */
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
         @Override
+        /* All variables are strings, format "%s". */
         protected Var[] defineVars() {
             return new Var[]{
                 new Var("curr", "%s", localized(KEY_PROPERTY_VAR + ".curr")),
@@ -236,20 +239,18 @@ public class TimeTextIndicator extends Indicator {
             };
         }
 
+        /* The "Compact" skin substitutes the template {curr}. */
         public IndicatorSkinTransfer skinCompact() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".compact"));
         }
 
+        /* The "With time zone" skin substitutes the template {curr} ({tzid}). */
         public IndicatorSkinTransfer skinWithZone() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".withZone"));
         }
     }
 
-    /*
-     * Runtime context with snapshots of all properties for the current frame.
-     * Render uses context, not direct property reads — this ensures
-     * frame consistency under parallel edits.
-     */
+    /* Snapshot of the property values for a single frame. */
     public class TimeTextContext extends IndicatorContext {
 
         public final FontColorProperty.FontColorContext text;
@@ -258,51 +259,56 @@ public class TimeTextIndicator extends Indicator {
         public final TimeZoneProperty.TimeZoneContext timeZone;
         public final StringProperty.StringContext timeFormat;
         public final StringProperty.StringContext durationFormat;
+        public final SourceProperty.SourceContext refSource;
 
-        public TimeTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            text = mFont.createContext();
-            textAlign = mTextAlign.createContext();
-            template = getTemplate().createContext();
-            timeZone = mTimeZone.createContext();
-            timeFormat = mTimeFormat.createContext();
-            durationFormat = mDurationFormat.createContext();
+        public TimeTextContext(FrameContext frame) {
+            super(frame);
+            text = mFont.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            template = getTemplate().createContext(frame);
+            timeZone = mTimeZone.createContext(frame);
+            timeFormat = mTimeFormat.createContext(frame);
+            durationFormat = mDurationFormat.createContext(frame);
+            refSource = mReferenceSource.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new TimeTextContext(player, canvas);
+    /* Creation of the frame context. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new TimeTextContext(frame);
     }
 }
 ```
 
 ## Purpose
 
-`TimeTextIndicator` is a text time indicator. It shows current player time in the user-selected timezone, plus elapsed time since project start and time remaining until the end. Time and duration formats are configured through `DateTimeFormatter` patterns; the template lets four variables (`curr`, `tzid`, `passed`, `left`) be mixed in any composition.
+`TimeTextIndicator` shows as text the current time of the frame, the name of the time zone, and two intervals: how much time has passed since the start of the period and how much is left until its end. The period is taken either from the selected "reference" source or from the period of the whole project. The look of the text is defined by a template with the variables `{curr}`, `{tzid}`, `{passed}`, `{left}`.
 
 ## How it works
 
-**Data.** No sensor is used — all three values are taken from [`IndicatorContext`][javadoc-IndicatorContext]: `ctx.player.time` (UTC ms) for current time, `time - period.start` for elapsed, `period.end - time` for remaining. Timezone name is standard JDK `ZoneId.getDisplayName`.
+**Data.** Sensors are not used. From the frame context, the player time `ctx.player.time` (UTC, milliseconds) and the period `ctx.player.period` are taken. If a reference source is selected (`ctx.refSource.sourceId != 0`) and its duration is greater than zero, `periodStart` and `periodEnd` are taken from its `startTime` and `endTime`; otherwise from the project period. `passed = time - periodStart`, `left = periodEnd - time`. The time `{curr}` is converted to the selected time zone (`LocalDateTime.ofInstant`) and formatted with `DateTimeFormatter`; the zone name for `{tzid}` is `zone.getDisplayName(TextStyle.FULL, Locale.getDefault())`. The durations `{passed}` and `{left}` are formatted by `com.velitask.units.duration.Duration.format(ms, pattern)`, not by `DateTimeFormatter`: the tokens `d`, `H`, `m`, `s` are supported (a doubled token adds a leading zero), literals are put in single quotes, and negative values are treated as zero.
 
-**Settings.** Six properties: [`FontColorProperty`][javadoc-FontColorProperty] (font+color), [`TextAlignProperty`][javadoc-TextAlignProperty] (alignment), [`TimeZoneProperty`][javadoc-TimeZoneProperty] (display timezone), two [`StringProperty`][javadoc-StringProperty] values with `DateTimeFormatter` pattern (separate for current time and duration), [`TextTemplateProperty`][javadoc-TextTemplateProperty] with variables `curr / tzid / passed / left` and two skins (`compact`, `withZone`).
+**Settings.** Seven properties in the order of `defineProperties()`:
 
-**Drawing.** Current time is formatted as `LocalDateTime` in the user's timezone; passed/left through `formatDuration`, which interprets millis as a UTC-based `LocalDateTime` from 0 (pattern `HH:mm:ss` gives `00:01:23` for 83000 ms). All four strings are substituted into the template, and the result is drawn through `TextAlign.drawText` with antialiasing.
+- `referenceSource` - `SourceProperty` with the filter "duration greater than zero"; the `LongestDurationStrategy` strategy picks the source with the longest duration if the user has not specified another one;
+- `font` - `FontColorProperty`;
+- `textAlign` - `TextAlignProperty` (centered by default);
+- `timeZone` - `TimeZoneProperty` (the system zone by default);
+- `timeFormat` - `StringProperty`, a `DateTimeFormatter` pattern (`dd.MM.yyyy HH:mm:ss` by default);
+- `durationFormat` - `StringProperty`, a `Duration.format` pattern (`HH:mm:ss` by default);
+- `textTemplate` - `TimeTextTemplateProperty` (a `TextTemplateProperty` with four variables).
+
+The properties `textAlign`, `timeZone`, `timeFormat`, `durationFormat` are shown in the `PropertyGroup.APPEARANCE` group. The two skins (`compact`, `withZone`) change only the text template.
+
+**Rendering.** Anti-aliasing is turned on, the font and color from `ctx.text` are set, and then the finished string is output through `ctx.textAlign.drawText(g, text, ctx.width, ctx.height)`. A single line, no wrapping.
 
 ## Features and limitations
 
-- **Invalid pattern does not break the indicator.** `parseFormatter` silently falls back (`yyyy-MM-dd HH:mm:ss` for time, `HH:mm:ss` for duration) — the user sees a "wrong but working" format instead of an empty layer.
-- **Durations > 24h render incorrectly** with pattern `HH:mm:ss` — day is truncated. Long projects need an explicit numeric pattern.
-- **Negative durations are clamped to 0** through `Math.max(0, ...)` — for example, when `time` is outside `period`.
-- Sensor sources are not used — the indicator is not bound to a specific source and works in any project.
-
-[javadoc-IndicatorContext]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IndicatorContext.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-TimeZoneProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TimeZoneProperty.html
-[javadoc-StringProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/StringProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-
-
-
-
+- **The reference source affects only `{passed}` and `{left}`.** The value of `{curr}` is always taken from the player time.
+- **If no reference source is found** (the project has no sources with a positive duration), the project period is used. The same happens if the selected source has a duration of zero.
+- **Hours in `Duration.format`.** The token `H` gives the hour within a day (0-23), and full days are output by a separate token `d`. The comment in `Duration.format` promises "full hours, may be ≥ 24", but the code computes `hours = (total % 86400) / 3600`: to see "27:00:00" you need a pattern with `d`, for example `d 'd' HH:mm:ss`.
+- **An invalid time format** (`timeFormat`) does not cause an error: the fallback `yyyy-MM-dd HH:mm:ss` is used. The duration format does not need such a check: unknown characters are output as they are.
+- **The zone name depends on the system language**, not on the Velitask interface language.
+- **The skins** "Compact" and "With time zone" replace the whole text template; the variable formats stay `%s`.
+- If the template does not contain a variable, its value is simply not output, but it is still calculated.

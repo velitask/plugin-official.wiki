@@ -1,6 +1,6 @@
 # GeoMapIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-SlopeChartIndicator) | [Следующий](RU-VideoIndicator) | [English](GeoMapIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-LatLonTextIndicator) | [Следующий](RU-CompassIndicator) | [English](GeoMapIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -13,6 +13,7 @@ import com.velitask.plugin.official.geo.GeoPlaceBoundaryFigure;
 import com.velitask.plugin.official.geo.GeoPlaceLabelsFigure;
 import com.velitask.plugin.official.geo.GeoPositionFigure;
 import com.velitask.plugin.official.geo.GeoTrackFigure;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -21,7 +22,6 @@ import com.velitask.sdk.data.LandBounds;
 import com.velitask.sdk.db.DataCacheRule;
 import com.velitask.sdk.db.DataParams;
 import com.velitask.sdk.figures.IFigure;
-import com.velitask.sdk.osm.OSMTile;
 import com.velitask.sdk.properties.ArrayProperty;
 import com.velitask.sdk.properties.BorderProperty;
 import com.velitask.sdk.properties.DisplayConfig;
@@ -51,36 +51,29 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 import org.abricos.geo.MapZoom;
+import org.abricos.geo.tile.Tile;
 import org.abricos.geo.tile.TilePixel;
 import org.json.JSONObject;
 
-/*
- * Карта OSM-тайлов с наложением фигур (границы мест, трек, позиция, надписи).
- * Центрируется на текущей позиции (по геосенсору) или на bounds трека целиком
- * (fitTrack). Поддерживает прозрачность фона, скрытие карты, скруглённую рамку,
- * объёмный 3D-вид с наклоном, поворот по направлению движения / на север /
- * вручную и смещение «носителя» в нижнюю треть кадра.
- */
 public class GeoMapIndicator extends Indicator {
 
+    /* Имя индикатора; входит в идентификатор слоя и в JSON. */
     public static final String NAME = "geoMap";
 
+    /* Префикс ключей локализации индикатора и его фигур. */
     public static final String KEY = _KEY + "." + NAME;
 
-    /* Режим поворота карты: север сверху / по курсу / ручной азимут. */
+    /* Режим поворота: север сверху, по направлению движения, вручную. В JSON хранится индекс. */
     public enum RotationMode {
         NORTH_UP, HEADING_UP, MANUAL
     }
 
-    /* Куда привязан «носитель» (точка позиции): центр или нижняя треть. */
+    /* Где на карте стоит текущая позиция: по центру или в нижней трети. В JSON хранится индекс. */
     public enum VehicleAnchor {
         CENTER, BOTTOM_THIRD
     }
 
-    /*
-     * Источник геоданных. Для расчёта курса (HEADING_UP) запрашивает трек
-     * точек, отсортированный по времени, с кешем по параметрам.
-     */
+    /* Выбор гео-сенсора. Запрос track отдаёт точки трека для текущего зума, по времени. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
     {
@@ -92,25 +85,25 @@ public class GeoMapIndicator extends Indicator {
                 .buildList();
     }
 
-    /* Источник OSM-тайлов (URL-шаблон, тайл-кеш). */
+    /* Доступ к растровым тайлам OSM; в JSON не сохраняется. */
     private final MapTilesProperty mTiles = new MapTilesProperty();
 
-    /* Уровень zoom карты, используется когда fitTrack=false. */
+    /* Зум карты (8..19, по умолчанию 14); блокируется при «Уместить трек». */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
-    /* Прозрачность OSM-тайлов 0..100; не влияет на фигуры. */
+    /* Прозрачность тайлов карты в процентах (0..100). */
     private final TransparencyProperty mMapTransparency = new TransparencyProperty();
 
-    /* Показывать ли OSM-фон. False = пустой канвас, только фигуры. */
+    /* Видимость тайлов карты. Трек и другие фигуры от неё не зависят. */
     private final VisibleProperty mShowMap = new VisibleProperty();
 
-    /* Рамка слоя: цвет, толщина, скругление углов. */
+    /* Рамка вокруг карты: цвет, толщина, стиль линии и радиус скругления. */
     private final BorderProperty mBorder = new BorderProperty();
 
-    /* Угол наклона камеры для 3D-вида, 0..80°. Активен только при view3D. */
+    /* Угол наклона 0..85, по умолчанию 50; активен только при включённом 3D-виде. */
     private final IntegerProperty mTilt = new IntegerProperty() {
         {
-            setRange(0, 80);
+            setRange(0, 85);
         }
 
         @Override
@@ -129,10 +122,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Объёмный 3D-вид (по умолчанию выкл). Управляет доступностью tilt:
-     * при выключении наклон отключается. fitTrack игнорирует 3D.
-     */
+    /* Включатель 3D-вида (по умолчанию выключен); включает и выключает поле наклона. */
     private final VisibleProperty mView3D = new VisibleProperty() {
         {
             setDefault(false);
@@ -166,7 +156,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Фиксированный азимут карты для режима MANUAL, 0..359°. */
+    /* Азимут для режима «Вручную», 0..359, по умолчанию 0. */
     private final IntegerProperty mManualBearing = new IntegerProperty() {
         {
             setRange(0, 359);
@@ -188,11 +178,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Минимальная скорость (км/ч) для пересчёта курса в HEADING_UP.
-     * Ниже порога карта удерживает последний валидный азимут — на остановках
-     * не «крутится» от шума GPS.
-     */
+    /* Минимальная скорость (км/ч, 0..50, по умолчанию 2), с которой в режиме «По направлению движения» обновляется азимут. */
     private final IntegerProperty mMinSpeedKmh = new IntegerProperty() {
         {
             setRange(0, 50);
@@ -214,7 +200,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Положение носителя: по центру или в нижней трети кадра. */
+    /* Положение носителя: по центру (по умолчанию) или в нижней трети. */
     private final EnumArrayProperty<VehicleAnchor> mVehicleAnchor
             = new EnumArrayProperty<>(VehicleAnchor.class) {
         @Override
@@ -236,10 +222,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Режим поворота. Управляет доступностью зависимых настроек:
-     * manualBearing активен только в MANUAL, minSpeedKmh — только в HEADING_UP.
-     */
+    /* Режим поворота; включает ручной азимут или минимальную скорость в зависимости от режима. */
     private final EnumArrayProperty<RotationMode> mRotation
             = new EnumArrayProperty<>(RotationMode.class) {
         @Override
@@ -278,10 +261,7 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /*
-     * Авто-зум: при включении вычисляет zoom, чтобы весь трек поместился
-     * в слой; disable'ит ручной geoZoom. В fitTrack поворот и 3D не применяются.
-     */
+    /* «Уместить трек»: показывать весь трек, а не следовать за позицией; блокирует зум. */
     private final FitTrackProperty mFitTrack = new FitTrackProperty() {
         @Override
         public IProperty[] dependents() {
@@ -300,16 +280,17 @@ public class GeoMapIndicator extends Indicator {
         }
     };
 
-    /* Последний валидный курс — удерживается на остановках. */
+    /* Последний достоверный азимут движения: удерживается, пока скорость ниже порога. */
     private double mLastValidBearingDeg = 0;
 
+    /* Включает ручной азимут только для режима «Вручную», порог скорости — только для «По направлению движения». */
     private void applyRotationDependents() {
         RotationMode m = mRotation.get();
         mManualBearing.setEnabled(m == RotationMode.MANUAL);
         mMinSpeedKmh.setEnabled(m == RotationMode.HEADING_UP);
     }
 
-    /* Доступ из фигур: они читают этот sensor. */
+    /* Доступ к гео-свойству для кода вне индикатора. */
     public GeoSensorProperty getGeo() {
         return mGeoSensor;
     }
@@ -318,13 +299,28 @@ public class GeoMapIndicator extends Indicator {
         return mFitTrack;
     }
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: низ-слева, отступы 50/50, размер 700x400. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: слой 700×400, прижат к левому нижнему углу, отступ 50. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -333,6 +329,7 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств; сохраняются по именам, кроме mTiles (не Property). */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mGeoSensor, mTiles, mShowMap, mFitTrack, mGeoZoom, mMapTransparency, mBorder,
@@ -341,6 +338,7 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
+    /* Все настройки — в группе внешнего вида; наклон и ручной азимут — ползунки. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mShowMap, PropertyGroup.APPEARANCE);
         config.set(mFitTrack, PropertyGroup.APPEARANCE);
@@ -355,13 +353,9 @@ public class GeoMapIndicator extends Indicator {
         config.set(mVehicleAnchor, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Поддерживаемые фигуры: контуры населённых пунктов, трек, маркер позиции,
-     * надписи мест. defaultFigures = supportedFigures — все создаются по умолчанию.
-     * Порядок задаёт слои отрисовки (границы снизу, надписи сверху).
-     */
     @Override
     @SuppressWarnings("unchecked")
+    /* Фигуры, которые пользователь может добавить на карту. */
     public Class<? extends IFigure>[] supportedFigures() {
         return (Class<? extends IFigure>[]) new Class<?>[]{
             GeoPlaceBoundaryFigure.class,
@@ -373,21 +367,16 @@ public class GeoMapIndicator extends Indicator {
 
     @Override
     @SuppressWarnings("unchecked")
+    /* Фигуры, добавляемые автоматически: трек и позиция. */
     public Class<? extends IFigure>[] defaultFigures() {
         return (Class<? extends IFigure>[]) new Class<?>[]{
-            GeoPlaceBoundaryFigure.class,
             GeoTrackFigure.class,
-            GeoPositionFigure.class,
-            GeoPlaceLabelsFigure.class
+            GeoPositionFigure.class
         };
     }
 
-    /*
-     * Два встроенных скина:
-     *   faded — карта показана, но прозрачность 60% (наложение на видео);
-     *   hidden — карта скрыта, остаются только фигуры.
-     */
     @Override
+    /* Два скина: «Полупрозрачный» (карта видна, прозрачность 60) и «Без карты». */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("faded", localized(KEY + ".skin.faded"))
@@ -400,12 +389,8 @@ public class GeoMapIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: рисует только OSM-тайлы. Фигуры (границы, трек, позиция,
-     * надписи) рисуются SDK отдельно поверх. Они читают тот же контекст
-     * (центр, zoom, поворот, наклон) через GeoMapContext.
-     */
     @Override
+    /* Рисует только тайлы и рамку; трек, позицию и подписи рисуют фигуры. */
     public void render(IndicatorContext indicatorContext) {
         GeoMapContext ctx = (GeoMapContext) indicatorContext;
         Graphics2D g = ctx.graphics;
@@ -421,12 +406,7 @@ public class GeoMapIndicator extends Indicator {
         renderMap(ctx);
     }
 
-    /*
-     * Тайловый рендер. Применяет mapTransform (поворот + наклон + смещение
-     * якоря) и считает диапазон тайлов в пиксельных координатах. При наклоне
-     * расширяет вертикальный охват и отсекает тайлы за «горизонтом».
-     * Скруглённую рамку реализует клипом RoundRectangle.
-     */
+    /* Рисование тайлов: клип по скруглению, карта через mapTransform, затем рамка. */
     private void renderMap(GeoMapContext ctx) {
         Graphics2D g = ctx.graphics;
         int w = ctx.width, h = ctx.height;
@@ -445,7 +425,7 @@ public class GeoMapIndicator extends Indicator {
         AffineTransform oldTransform = g.getTransform();
         g.transform(ctx.mapTransform);
 
-        /* Полу-охват в мировых пикселях с поправкой на extraScale и наклон. */
+        /* Половины видимой области в пикселях карты с учётом масштаба «уместить трек» и наклона. */
         double invExtra = 1.0 / Math.max(0.0001, ctx.extraScale);
         double halfW = w / 2.0 * invExtra;
         double halfH;
@@ -459,7 +439,6 @@ public class GeoMapIndicator extends Indicator {
         double centerX = ctx.centerPx;
         double centerY = ctx.centerPy;
 
-        /* При повороте/наклоне берём круговой охват (hypot), иначе прямоугольный. */
         int xIndexMin, yIndexMin, xIndexMax, yIndexMax;
         if (ctx.bearingRad == 0 && ctx.tiltRad == 0) {
             xIndexMin = Math.max(
@@ -478,6 +457,7 @@ public class GeoMapIndicator extends Indicator {
             yIndexMax = (int) Math.floor((centerY + radiusPx) / GeoUtils.TILE_SIZE) + 1;
         }
 
+        /* Тайлы выше этой линии (за «горизонтом» в 3D) пропускаются. */
         double horizonCullY = -halfH * 1.5;
 
         Composite oldComp = g.getComposite();
@@ -486,16 +466,15 @@ public class GeoMapIndicator extends Indicator {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
         }
 
+        /* Цикл по тайлам: в предпросмотре — из кэша без ожидания, при экспорте — с ожиданием до 5 с. */
         int zoomValue = zoom.getLevel();
         for (int tx = xIndexMin; tx <= xIndexMax; tx++) {
             for (int ty = yIndexMin; ty <= yIndexMax; ty++) {
-                /* Отсечение тайлов выше «горизонта» в 3D. */
                 double localY = ty * GeoUtils.TILE_SIZE - centerY;
                 if (localY + GeoUtils.TILE_SIZE < horizonCullY) {
                     continue;
                 }
-                /* preview — быстрый getTile; финал — getTileBlocking (ждёт). */
-                OSMTile tile = ctx.player.isPreview
+                Tile tile = ctx.player.isPreview
                         ? mTiles.getTile(zoomValue, tx, ty)
                         : mTiles.getTileBlocking(zoomValue, tx, ty, 5_000);
                 if (tile == null || tile.getImage() == null) {
@@ -516,7 +495,7 @@ public class GeoMapIndicator extends Indicator {
         drawBorder(g, ctx, w, h, radius);
     }
 
-    /* Рамка слоя поверх карты: прямая или скруглённая. */
+    /* Рамка рисуется поверх карты в экранных координатах, без поворота. */
     private static void drawBorder(Graphics2D g, GeoMapContext ctx, int w, int h, int radius) {
         int bw = (int) (ctx.border.thickness * ctx.scale);
         if (bw <= 0) {
@@ -534,16 +513,15 @@ public class GeoMapIndicator extends Indicator {
         }
     }
 
-    /* Результат подбора зума fitTrack: уровень + дополнительный масштаб. */
-    private record FitZoom(int intZoom, double extraScale) {}
+    /* Результат подбора: целый зум и дополнительный масштаб. */
+    private record FitZoom(int intZoom, double extraScale) {
 
+    }
+
+    /* Порог √2: зум повышается, пока трек не выйдет за область более чем в √2 раза. */
     private static final double FIT_THRESHOLD = Math.sqrt(2.0);
 
-    /*
-     * Подбор zoom для fitTrack: ищет максимальный уровень, при котором bounds
-     * трека ещё помещаются в слой (с допуском FIT_THRESHOLD), и докручивает
-     * дробный extraScale, чтобы трек точно вписался с отступом.
-     */
+    /* Подбирает зум и дробный масштаб, чтобы трек поместился с полями 5% (4..40 px). */
     private static FitZoom computeFitZoom(int baseWidth, int baseHeight, LandBounds b) {
         int padding = Math.max(4, Math.min(40,
                 (int) Math.round(Math.min(baseWidth, baseHeight) * 0.05)));
@@ -581,22 +559,19 @@ public class GeoMapIndicator extends Indicator {
         return new FitZoom(intZoom, extra);
     }
 
-    /* Размер окна точек трека для оценки курса. */
+    /* Окно точек трека для расчёта азимута движения. */
     private static final int BEARING_WINDOW = 16;
 
-    /*
-     * Расчёт курса (HEADING_UP): берёт окно из BEARING_WINDOW точек трека
-     * начиная с текущего времени и усредняет направление через TrackBearing.
-     */
-    private double computeHeadingBearing(MapZoom zm, long rawTime) {
-        int actualZoom = mGeoSensor.approximateZoom(zm.getLevel());
-        DataParams params = DataParams.of("sensorId", mGeoSensor.getSensorId())
+    /* Азимут по следующим 16 точкам трека от текущего времени; NaN, если точек мало. */
+    private double computeHeadingBearing(MapZoom zm, GeoSensorProperty.GeoSensorContext position) {
+        int actualZoom = position.approximateZoom(zm.getLevel());
+        DataParams params = DataParams.of("sensorId", position.sensorId)
                 .set("zoom", actualZoom);
-        List<GeoSensorAtom> points = mGeoSensor.queryList("track", params);
+        List<GeoSensorAtom> points = position.queryList("track", params);
         if (points == null || points.size() < 2) {
             return Double.NaN;
         }
-        int from = lowerBoundByTimeRaw(points, rawTime);
+        int from = lowerBoundByTimeRaw(points, position.rawTime);
         if (from >= points.size() - 1) {
             from = points.size() - 2;
         }
@@ -614,7 +589,7 @@ public class GeoMapIndicator extends Indicator {
         return TrackBearing.fromPoints(lats, lons);
     }
 
-    /* Бинарный поиск точки трека по времени. */
+    /* Бинарный поиск последней точки с временем меньше t. */
     private static int lowerBoundByTimeRaw(List<GeoSensorAtom> points, long t) {
         int lo = 0;
         int hi = points.size();
@@ -629,7 +604,7 @@ public class GeoMapIndicator extends Indicator {
         return Math.max(0, lo - 1);
     }
 
-    /* Оценка скорости из дельт атома (для порога minSpeedKmh). */
+    /* Оценка скорости по приращению координат атома и его длительности. */
     private static double estimateSpeedKmh(GeoSensorAtom atom) {
         if (atom.duration <= 0) {
             return 0.0;
@@ -642,13 +617,11 @@ public class GeoMapIndicator extends Indicator {
         return distM / seconds * 3.6;
     }
 
-    /*
-     * Контекст вычисляет центр, zoom, курс, наклон, смещение якоря и итоговый
-     * AffineTransform прямо в конструкторе. posLat/posLon — текущая позиция,
-     * её читают фигуры границ для подсветки «активного» города.
-     */
+    /* Контекст кадра: значения свойств и вычисленная геометрия карты, общая для индикатора и фигур. */
     public class GeoMapContext extends IndicatorContext {
 
+        /* Значения свойств на текущем кадре. */
+        public final GeoSensorProperty.GeoSensorContext position;
         public final IntegerProperty.IntegerContext mapTransparency;
         public final BorderProperty.BorderContext border;
         public final VisibleProperty.BooleanContext showMap;
@@ -660,6 +633,7 @@ public class GeoMapIndicator extends Indicator {
         public final ArrayProperty<RotationMode>.ArrayContext rotation;
         public final ArrayProperty<VehicleAnchor>.ArrayContext vehicleAnchor;
 
+        /* Вычисленная геометрия: зум, центр в пикселях карты, азимут, наклон, смещение носителя, доп. масштаб, позиция и матрица. */
         public final MapZoom zoom;
         public final double centerPx;
         public final double centerPy;
@@ -672,18 +646,20 @@ public class GeoMapIndicator extends Indicator {
         public final double posLon;
         public final AffineTransform mapTransform;
 
-        public GeoMapContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            fitTrack = mFitTrack.createContext();
-            mapTransparency = mMapTransparency.createContext();
-            border = mBorder.createContext();
-            showMap = mShowMap.createContext();
-            view3D = mView3D.createContext();
-            tilt = mTilt.createContext();
-            manualBearing = mManualBearing.createContext();
-            minSpeedKmh = mMinSpeedKmh.createContext();
-            rotation = mRotation.createContext();
-            vehicleAnchor = mVehicleAnchor.createContext();
+        /* Конструктор считывает свойства кадра и строит матрицу карты. */
+        public GeoMapContext(FrameContext frame) {
+            super(frame);
+            position = mGeoSensor.createContext(frame);
+            fitTrack = mFitTrack.createContext(frame);
+            mapTransparency = mMapTransparency.createContext(frame);
+            border = mBorder.createContext(frame);
+            showMap = mShowMap.createContext(frame);
+            view3D = mView3D.createContext(frame);
+            tilt = mTilt.createContext(frame);
+            manualBearing = mManualBearing.createContext(frame);
+            minSpeedKmh = mMinSpeedKmh.createContext(frame);
+            rotation = mRotation.createContext(frame);
+            vehicleAnchor = mVehicleAnchor.createContext(frame);
 
             MapZoom zm = null;
             double cPx = 0;
@@ -691,10 +667,11 @@ public class GeoMapIndicator extends Indicator {
             double br = 0;
             double extra = 1.0;
 
-            if (mGeoSensor.getSensorId() > 0) {
+            /* Без выбранного сенсора зум остаётся null и ничего не рисуется. */
+            if (position.sensorId > 0) {
+                /* Режим «Уместить трек»: центр — середина границ трека, зум подбирается. */
                 if (fitTrack.value) {
-                    /* fitTrack: центр по bounds, авто-выбор zoom + extraScale. */
-                    LandBounds b = mGeoSensor.queryLandBounds();
+                    LandBounds b = position.queryLandBounds();
                     if (b != null) {
                         FitZoom fz = computeFitZoom(width, height, b);
                         zm = new MapZoom(fz.intZoom());
@@ -705,24 +682,20 @@ public class GeoMapIndicator extends Indicator {
                         cPy = zm.pixelY(centerLat);
                     }
                 } else {
-                    /* Ручной режим: центр по текущей позиции, zoom от пользователя. */
-                    long rawTime = mGeoSensor.convertToRawTime(player.time);
-                    if (player.isPreview) {
-                        rawTime = mGeoSensor.clampToSensorRange(rawTime);
-                    }
-                    GeoSensorAtom atom = mGeoSensor.queryAtom(rawTime);
+                    /* Режим следования: центр — интерполированная позиция на текущий момент. */
+                    GeoSensorAtom atom = position.queryAtom();
                     if (atom != null) {
-                        zm = new MapZoom(mGeoZoom.createContext().value);
-                        double lat = atom.calcLat(rawTime);
-                        double lon = atom.calcLon(rawTime);
+                        zm = new MapZoom(mGeoZoom.get(frame));
+                        double lat = atom.calcLat(position.rawTime);
+                        double lon = atom.calcLon(position.rawTime);
                         cPx = zm.pixelX(lon);
                         cPy = zm.pixelY(lat);
 
-                        /* HEADING_UP: пересчёт курса только выше порога скорости. */
+                        /* Азимут движения обновляется только при скорости не ниже порога. */
                         if (rotation.value == RotationMode.HEADING_UP) {
                             double speedKmh = estimateSpeedKmh(atom);
                             if (speedKmh >= minSpeedKmh.value) {
-                                double deg = computeHeadingBearing(zm, rawTime);
+                                double deg = computeHeadingBearing(zm, position);
                                 if (!Double.isNaN(deg)) {
                                     mLastValidBearingDeg = deg;
                                 }
@@ -732,29 +705,26 @@ public class GeoMapIndicator extends Indicator {
                     }
                 }
             }
-            /* Текущая позиция для фигур (подсветка активного города). */
+            /* Позиция для фигур (границы населённых пунктов); NaN, если данных нет. */
             double pLat = Double.NaN;
             double pLon = Double.NaN;
-            if (mGeoSensor.getSensorId() > 0) {
-                long posRawTime = mGeoSensor.convertToRawTime(player.time);
-                if (player.isPreview) {
-                    posRawTime = mGeoSensor.clampToSensorRange(posRawTime);
-                }
-                GeoSensorAtom posAtom = mGeoSensor.queryAtom(posRawTime);
+            if (position.sensorId > 0) {
+                GeoSensorAtom posAtom = position.queryAtom();
                 if (posAtom != null) {
-                    pLat = posAtom.calcLat(posRawTime);
-                    pLon = posAtom.calcLon(posRawTime);
+                    pLat = posAtom.calcLat(position.rawTime);
+                    pLon = posAtom.calcLon(position.rawTime);
                 }
             }
             posLat = pLat;
             posLon = pLon;
 
+            /* Присвоение вычисленных значений. */
             zoom = zm;
             centerPx = cPx;
             centerPy = cPy;
             bearingDeg = br;
 
-            /* В fitTrack поворот и 3D отключены. */
+            /* В режиме «Уместить трек» поворот, наклон и смещение носителя отключены. */
             boolean fit = fitTrack.value;
             boolean is3D = !fit && view3D.value;
             double bRad;
@@ -762,19 +732,21 @@ public class GeoMapIndicator extends Indicator {
                 bRad = 0;
             } else {
                 bRad = switch (rotation.value) {
-                    case NORTH_UP -> 0.0;
-                    case MANUAL -> Math.toRadians(manualBearing.value);
-                    case HEADING_UP -> Math.toRadians(br);
+                    case NORTH_UP ->
+                        0.0;
+                    case MANUAL ->
+                        Math.toRadians(manualBearing.value);
+                    case HEADING_UP ->
+                        Math.toRadians(br);
                 };
             }
             bearingRad = bRad;
             tiltRad = is3D ? Math.toRadians(tilt.value) : 0.0;
-            /* BOTTOM_THIRD сдвигает центр вниз на 1/6 высоты. */
             anchorOffsetY = (!fit && vehicleAnchor.value == VehicleAnchor.BOTTOM_THIRD)
                     ? height / 6.0 : 0.0;
             extraScale = extra;
 
-            /* Итоговая матрица: перенос к якорю → масштаб → наклон → поворот → перенос к центру. */
+            /* Матрица карты: сдвиг в центр, масштаб, сжатие по высоте для наклона, поворот, сдвиг центра карты в начало. */
             AffineTransform t = new AffineTransform();
             t.translate(width / 2.0, height / 2.0 + anchorOffsetY);
             if (extraScale != 1.0) {
@@ -792,8 +764,9 @@ public class GeoMapIndicator extends Indicator {
     }
 
     @Override
-    public GeoMapContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new GeoMapContext(player, canvas);
+    /* Создание контекста кадра. */
+    public GeoMapContext createContext(FrameContext frame) {
+        return new GeoMapContext(frame);
     }
 
 }
@@ -801,34 +774,24 @@ public class GeoMapIndicator extends Indicator {
 
 ## Назначение
 
-`GeoMapIndicator` — слой OSM-карты с набором фигур: контуры населённых пунктов ([`GeoPlaceBoundaryFigure`](RU-GeoPlaceBoundaryFigure)), GPS-трек ([`GeoTrackFigure`](RU-GeoTrackFigure)), маркер позиции ([`GeoPositionFigure`](RU-GeoPositionFigure)) и надписи мест ([`GeoPlaceLabelsFigure`](RU-GeoPlaceLabelsFigure)). Карта центрируется на текущей позиции по [`GeoSensorProperty`][javadoc-GeoSensorProperty] либо на bounds всего трека (`fitTrack=true` — авто-zoom). Поддерживает прозрачность тайлов, скрытие OSM-фона, скруглённую рамку, объёмный **3D-вид** с наклоном, **поворот** карты (на север / по курсу / вручную) и смещение **«носителя»** в нижнюю треть кадра.
+`GeoMapIndicator` — карта на тайлах OpenStreetMap, которая следует за текущей позицией из гео-сенсора проекта (или показывает весь трек целиком). Поверх тайлов рисуются фигуры: по умолчанию трек и маркер позиции, дополнительно — границы и подписи населённых пунктов. Поддерживаются поворот карты (север сверху, по направлению движения, вручную), 3D-наклон и смещение позиции в нижнюю треть.
+
+Страницы по теме: [JSON индикатора](RU-GeoMapIndicator-JSON), [описание для пользователя](RU-User-GeoMapIndicator), [JSON-шаблон для пользователя](RU-User-JSON-GeoMapIndicator). Фигуры: [GeoFigureContext](RU-GeoFigureContext), [GeoTrackFigure](RU-GeoTrackFigure), [GeoPositionFigure](RU-GeoPositionFigure), [GeoPlaceBoundaryFigure](RU-GeoPlaceBoundaryFigure), [GeoPlaceLabelsFigure](RU-GeoPlaceLabelsFigure).
 
 ## Как работает
 
-**Данные.** [`GeoSensorProperty`][javadoc-GeoSensorProperty] даёт текущую позицию ([`GeoSensorAtom`][javadoc-GeoSensorAtom] с lat/lon, интерполируемыми через `calcLat`/`calcLon`) и bounds всего трека через `queryLandBounds()`. Для расчёта курса в режиме «по направлению движения» индикатор дополнительно держит запрос `track` (окно точек, отсортированных по `timeRaw`, кеш по параметрам). OSM-тайлы — через [`MapTilesProperty`][javadoc-MapTilesProperty]. Сам индикатор рисует только тайлы; фигуры рисуются SDK поверх и читают тот же контекст.
+**Данные.** `GeoSensorProperty` даёт `GeoSensorAtom` с координатами `lat` / `lon` и приращениями. Текущая точка берётся через `position.queryAtom()` и интерполируется на момент кадра методами `calcLat(rawTime)` / `calcLon(rawTime)`. Для режима «Уместить трек» используется `position.queryLandBounds()` — прямоугольник границ всего трека (`LandBounds`). Для азимута движения запрашивается список точек `track` для зума, ближайшего к доступному (`approximateZoom`), и берутся 16 точек начиная с текущего времени; азимут считает `TrackBearing.fromPoints`. Скорость для порога оценивается по `latDelta` / `lonDelta` и `duration` атома. Тайлы приходят через `MapTilesProperty` (`getTile` в предпросмотре, `getTileBlocking` с ожиданием 5 с при экспорте).
 
-**Настройки.** Тринадцать свойств. Базовые: источник geo, источник тайлов, [`VisibleProperty`][javadoc-VisibleProperty] `showMap`, [`FitTrackProperty`][javadoc-FitTrackProperty] (авто-zoom; disable'ит ручной `geoZoom`), [`GeoZoomProperty`][javadoc-GeoZoomProperty], [`TransparencyProperty`][javadoc-TransparencyProperty], [`BorderProperty`][javadoc-BorderProperty] (цвет/толщина/скругление рамки). Новые: `view3D` (объёмный вид) и зависимый от него `tilt` (наклон 0..80°); `rotation` ([`EnumArrayProperty`][javadoc-EnumArrayProperty] из `RotationMode`: `NORTH_UP`, `HEADING_UP`, `MANUAL`) с зависимыми `manualBearing` (0..359°, активен в `MANUAL`) и `minSpeedKmh` (0..50 км/ч, активен в `HEADING_UP`); `vehicleAnchor` (`RotationMode`-якорь: `CENTER` или `BOTTOM_THIRD`). Зависимости связаны через `dependents()`/`onChanged()`/`fromJSON()`, чтобы UI отключал неактуальные поля.
+**Настройки.** Тринадцать свойств в `defineProperties()`: `Geo`, `mapTiles` (не сохраняется), `visible`, `fitTrack`, `geoZoom`, `transparency`, `border`, `view3D`, `tilt`, `rotation`, `manualBearing`, `minSpeedKmh`, `vehicleAnchor`. Зависимости между ними: «Уместить трек» блокирует масштаб; 3D-вид открывает угол наклона; режим «Вручную» открывает ручной азимут, режим «По направлению движения» — минимальную скорость. Скины: «Полупрозрачный» (`visible = true`, `transparency = 60`) и «Без карты» (`visible = false`). Фигуры задаются через `supportedFigures()` (четыре класса) и `defaultFigures()` (трек и позиция).
 
-**Рисование.** Контекст в конструкторе вычисляет центр+zoom (fitTrack → `computeFitZoom` подбирает уровень и дробный `extraScale`; иначе центр по текущему атому). Для `HEADING_UP` курс усредняется по окну точек трека (`computeHeadingBearing`), но пересчитывается только при скорости ≥ `minSpeedKmh`; ниже порога удерживается `mLastValidBearingDeg`. Из курса, наклона (`tilt`) и якоря строится один `AffineTransform` (`mapTransform`). В `render()` применяется этот трансформ, считается диапазон тайлов (круговой охват при повороте/наклоне), тайлы за «горизонтом» отсекаются, прозрачность даётся через `AlphaComposite`. Скруглённая рамка реализуется клипом `RoundRectangle2D`, затем рисуется `drawBorder`.
+**Рисование.** Конструктор `GeoMapContext` вычисляет зум, центр карты в пикселях (`centerPx`, `centerPy`), азимут, наклон и матрицу `mapTransform`: сдвиг в точку носителя, масштаб `extraScale`, сжатие по вертикали на `cos(tilt)`, поворот на `-bearing`, сдвиг на центр карты. `render()` включает сглаживание, затем при включённой видимости `renderMap()` ограничивает область скруглённым прямоугольником, применяет `mapTransform`, перебирает тайлы вокруг центра (при повороте или наклоне — квадрат с радиусом по диагонали), рисует их с учётом прозрачности и в конце рисует рамку в экранных координатах. Фигуры рисует среда выполнения после индикатора, каждая получает [GeoFigureContext](RU-GeoFigureContext) с той же матрицей.
 
 ## Особенности и ограничения
 
-- **Карта рисует только тайлы.** Контуры мест, трек, маркер и надписи — отдельные [`IFigure`][javadoc-IFigure] классы; они читают `GeoMapContext` (центр, zoom, `mapTransform`, `posLat`/`posLon`, `tiltRad`, `anchorOffsetY`). Если `showMap=false` и убрать фигуры — слой пустой.
-- **3D, поворот и якорь не применяются в `fitTrack`.** Когда трек вписывается целиком, карта всегда «север сверху», без наклона и без смещения вниз.
-- **`tilt` доступен только при `view3D=true`** (`onChanged`/`fromJSON` в `mView3D` включает/выключает его).
-- **`manualBearing` активен только в `MANUAL`, `minSpeedKmh` — только в `HEADING_UP`** (`applyRotationDependents`). UI слушает `dependents()` и переотрисовывает панель.
-- **Курс удерживается на остановках.** Ниже `minSpeedKmh` карта не «крутится» от шума GPS — используется последний валидный азимут.
-- **`extraScale`** — дробный множитель fitTrack поверх целочисленного zoom: трек вписывается точнее, чем позволяет дискретный уровень.
-- **Preview vs final рендер** тайлов разный: preview рисует placeholder пока кеш async-заполняется, финальный рендер ждёт реальные тайлы (`getTileBlocking`, timeout 5 с).
-- **Отсечение «горизонта»** (`horizonCullY`) в 3D не рисует тайлы выше линии горизонта, иначе при большом наклоне карта тянулась бы в бесконечность.
-
-[javadoc-GeoSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoSensorProperty.html
-[javadoc-GeoSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/GeoSensorAtom.html
-[javadoc-MapTilesProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapTilesProperty.html
-[javadoc-VisibleProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/VisibleProperty.html
-[javadoc-FitTrackProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FitTrackProperty.html
-[javadoc-GeoZoomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoZoomProperty.html
-[javadoc-TransparencyProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TransparencyProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
-[javadoc-EnumArrayProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/EnumArrayProperty.html
-[javadoc-IFigure]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/figures/IFigure.html
+- Пока гео-сенсор не выбран (`sensorId == 0`) или у него нет точек, зум равен `null`: тайлы и фигуры не рисуются.
+- Режим «Уместить трек» игнорирует поворот, наклон и смещение носителя; масштаб карты при этом не используется. Целый зум подбирается от 8 до 19, остаток покрывается дробным `extraScale`.
+- В режиме «По направлению движения» азимут обновляется только при скорости не ниже порога, иначе остаётся последним достоверным. Он хранится в поле индикатора (`mLastValidBearingDeg`), а не в кадре, поэтому при перемотке и повторном рендере результат зависит от порядка кадров.
+- 3D-наклон — аффинное сжатие карты по вертикали, а не перспектива. Тайлы выше `horizonCullY` пропускаются.
+- Тайлы запрашиваются на целом зуме, максимум зума 19 (`GeoUtils.ZOOM_MAX`), минимум 8 (`GeoUtils.ZOOM_MIN`).
+- Рамка рисуется до фигур; сами фигуры скруглением рамки не обрезаются.
+- Прозрачность применяется только к тайлам; рамка и фигуры рисуются непрозрачно.

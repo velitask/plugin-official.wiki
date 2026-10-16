@@ -1,10 +1,10 @@
 # Temperature Text JSON
 
-[Back to list](User-JSON) | [Indicator page](User-TemperatureTextIndicator) | [Russian](RU-User-JSON-TemperatureTextIndicator)
+[Back to list](User-JSON) | [Indicator page](User-TemperatureTextIndicator) | [Русский](RU-User-JSON-TemperatureTextIndicator)
 
 ## Purpose
 
-This page describes the JSON template for the `temperatureText` indicator for manual `.vttp` editing.
+This page describes the JSON template of the `temperatureText` indicator for manual editing of `.vttp`.
 
 ## Full Template
 
@@ -15,9 +15,9 @@ This page describes the JSON template for the `temperatureText` indicator for ma
     "maket": { "preset": "auto" },
     "properties": {
       "Temperature": {},
-      "font": {"name":"Dialog","style":{"value":0},"size":{"value":48},"color":{"r":255,"g":255,"b":255,"a":255}},
-      "textAlign": {"value":0},
-      "measurement": {"system":{"value":0},"format":{"value":1},"temperature":{"value":0}},
+      "font": {"name":"Dialog","style":0,"size":48,"color":{"r":255,"g":255,"b":255,"a":255}},
+      "textAlign": {"value":4},
+      "measurement": {"system":{"value":0},"format":{"value":0},"temperature":{"value":0}},
       "textTemplate": {"template":"{currNum} {currUnit}","vars":{"currNum":"%.1f","currUnit":"%s","celsius":"%.1f"}}
     }
   }
@@ -38,61 +38,103 @@ Selects the temperature sensor.
 
 | Field | Values | What it does |
 |---|---|---|
-| sourceId | source id in the project | In a real Mixel, selects the data source. It may be omitted in a template. |
-| sensorId | sensor id in the source | In a real Mixel, selects the concrete sensor. It may be omitted in a template. |
+| `sourceId` | `{"value": number}` | Identifier of the source in the project. Absent in the template. |
+| `sensorId` | `{"value": number}` | Identifier of the sensor in the source. Absent in the template. |
+
+In a template, leave an empty object `{}`: the source and the sensor will be selected when the indicator is added to the project.
 
 ### font
 
-Changes the text font and color.
+Changes the font, style, size and color of the text.
 
 ```json
 {
-  "font": {"name":"Dialog","style":{"value":0},"size":{"value":48},"color":{"r":255,"g":255,"b":255,"a":255}}
+  "font": {"name":"Dialog","style":0,"size":48,"color":{"r":255,"g":255,"b":255,"a":255}}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| name | font name | Selects the font family. |
-| style.value | number | Stores font style. |
-| size.value | number | Font size. |
-| color | `r/g/b/a` 0..255 | Text color and opacity. |
+| `name` | string, the font name; `Dialog` by default | Font family. |
+| `style` | `0`, `1`, `2` | Style: `0` plain, `1` bold, `2` italic. |
+| `size` | integer `1..999`; `48` by default | Font size; it is recalculated proportionally when the layer is scaled. |
+| `color` | object `r`, `g`, `b`, `a` | Text color, see below. |
+
+#### color
+
+| Field | Values | What it does |
+|---|---|---|
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Transparency: `0` fully transparent, `255` opaque. |
 
 ### textAlign
 
-Aligns text inside the layer.
+Selects the position of the text inside the layer.
 
 ```json
 {
-  "textAlign": {"value":0}
+  "textAlign": {"value":4}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value or nested fields | depends on the setting type | Stores alignment value. |
+| `value` | integer `0..8`; `4` by default | Number of the text position. |
+
+| `value` | Text position |
+|---|---|
+| `0` | top left |
+| `1` | top center |
+| `2` | top right |
+| `3` | vertically centered, left |
+| `4` | centered (default) |
+| `5` | vertically centered, right |
+| `6` | bottom left |
+| `7` | bottom center |
+| `8` | bottom right |
+
+A value outside the range `0..8` is treated as `3` (vertically centered, left).
 
 ### measurement
 
-Selects measurement system, temperature scale, and unit label format.
+Selects the measurement system, the unit label format and the temperature scale.
 
 ```json
 {
-  "measurement": {"system":{"value":0},"format":{"value":1},"temperature":{"value":0}}
+  "measurement": {"system":{"value":0},"format":{"value":0},"temperature":{"value":0}}
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| system.value | `0` inherit, `1` metric, `2` imperial, `3` nautical, `4` mixed | Selects the common measurement system or global setting inheritance. |
-| format.value | `0` full, `1` normal, `2` short, `3` symbol | Selects unit label format. |
-| temperature.value | `0` Celsius, `1` Fahrenheit, `2` Kelvin | Selects the temperature scale. |
+| `system.value` | `0`..`4` | Measurement system. |
+| `format.value` | `0`..`3` | Unit label format. |
+| `temperature.value` | `0`..`2` | Temperature scale. |
 
-When `system.value = 0`, the indicator inherits global unit settings, and the concrete scale may be ignored by the runtime.
+Valid values:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `system.value` | `0` | From global settings (default) |
+| `system.value` | `1` | Metric |
+| `system.value` | `2` | Imperial |
+| `system.value` | `3` | Nautical |
+| `system.value` | `4` | Mixed |
+| `format.value` | `0` | Full: "Celsius", "Fahrenheit", "Kelvin" (default) |
+| `format.value` | `1` | Normal: `C`, `F`, `K` |
+| `format.value` | `2` | Short: `C`, `F`, `K` |
+| `format.value` | `3` | Symbol: `°C`, `°F`, `K` |
+| `temperature.value` | `0` | Celsius (default) |
+| `temperature.value` | `1` | Fahrenheit |
+| `temperature.value` | `2` | Kelvin |
+
+The `temperature` scale is taken into account when `system.value` is not `0`; with `0` the scale is taken from the program's general unit settings. For a combination such as "Fahrenheit and symbol", set `"system":{"value":4},"format":{"value":3},"temperature":{"value":1}` (the mixed system does not substitute the scale automatically).
 
 ### textTemplate
 
-Defines current temperature text. The template can show converted value, its unit, and raw Celsius temperature.
+Sets the text of the current temperature: the converted value, its unit and the original value in Celsius.
 
 ```json
 {
@@ -102,13 +144,17 @@ Defines current temperature text. The template can show converted value, its uni
 
 | Field | Values | What it does |
 |---|---|---|
-| template | string with variables in curly braces | Final text. |
-| vars | object with variable formats | Formats variable values. |
+| `template` | string | The resulting text with variables in curly braces. |
+| `vars` | object | Variable formats: the key is the variable name without braces, the value is the format. |
 
-#### Template Variables
+#### Template variables
 
 | Variable | Default format | What it shows |
 |---|---|---|
-| `{currNum}` | `%.1f` | Current temperature in the selected scale. |
-| `{currUnit}` | `%s` | Measurement unit for `{currNum}`. |
-| `{celsius}` | `%.1f` | Current temperature in Celsius, regardless of the selected scale. |
+| `{currNum}` | `%.1f` | Current temperature in the selected scale (the value is already converted to the selected units). |
+| `{currUnit}` | `%s` | Unit label for `{currNum}`: for example, "Celsius", `C` or `°C` depending on the unit format. |
+| `{celsius}` | `%.1f` | Current temperature in degrees Celsius regardless of the selected scale. |
+
+The format is applied to a number: `%.1f` gives one decimal place, `%.0f` gives an integer. An integer-type format (`%d`) does not suit temperature: the variable will be replaced with an empty string.
+
+The "Compact" skin replaces `template` with `{currNum}{currUnit}`; the `vars` fields stay the same.

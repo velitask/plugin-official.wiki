@@ -1,6 +1,6 @@
 # DistanceTextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-TimeTextIndicator) | [Следующий](RU-SlopeTextIndicator) | [English](DistanceTextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-SpeedometerIndicator) | [Следующий](RU-SlopeChartIndicator) | [English](DistanceTextIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,6 +9,7 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -32,81 +33,56 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Текстовый индикатор дистанции: получает дистанцию из sensor source,
- * форматирует текущую и полную дистанцию и рисует строку на слое.
- */
+/* Текст с пройденной дистанцией и полной дистанцией трека в выбранных единицах. */
 public class DistanceTextIndicator extends Indicator {
 
-    /* Стабильное техническое имя индикатора для SDK, локализации и сохранённых проектов. */
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "distanceText";
 
-    /* Базовый ключ локализации для заголовка, описания, тегов, свойств и skin. */
+    /* Префикс ключей локализации: Plugin.Indicator.distanceText. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Источник данных дистанции: текущий атом и последний атом трека. */
+    /* Сенсор дистанции (JSON-ключ "Distance"). */
     private final DistanceSensorProperty mDistanceSensor = new DistanceSensorProperty();
 
-    /* Выравнивание готовой текстовой строки внутри слоя. */
+    /* Выравнивание текста в слое; по умолчанию CENTER (индекс 4). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /* Основной шрифт и цвет значения дистанции. */
+    /* Шрифт и цвет всего текста (JSON-ключ "valueText"), размер 48. */
     private final FontColorProperty mValueText
             = new FontColorProperty("valueText", localized(KEY + ".valueFont.title"), 48);
 
-    /*
-     * Шрифт единиц измерения.
-     * Сейчас контекст создаётся, но render рисует всю строку одним шрифтом.
-     */
+    /* Шрифт единицы (JSON-ключ "unitFont"), размер 28. В render() не используется. */
     private final FontProperty mUnitFont
             = new FontProperty("unitFont", localized(KEY + ".unitFont.title"), 28);
 
-    /* Пользовательский выбор единиц измерения для дистанции. */
+    /* Система измерений, формат единицы и единица дистанции (JSON-ключ "measurement"). */
     private final MeasurementProperty mUnits = new MeasurementProperty(UnitKind.DISTANCE);
 
-    /* Шаблон строки: какие переменные вывести и в каком формате. */
+    /* Шаблон строки с четырьмя переменными. */
     private final DistanceTextTemplateProperty mTemplate = new DistanceTextTemplateProperty();
 
-    /*
-     * Возвращает стабильное техническое имя индикатора.
-     * SDK использует его как идентификатор типа при создании и загрузке проекта.
-     */
     @Override
     public String getName() {
         return NAME;
     }
 
-    /*
-     * Возвращает локализованный пользовательский заголовок индикатора.
-     * Строка берётся из пространства ключей distanceText.
-     */
     @Override
     public String getTitle() {
         return localized(KEY + ".title");
     }
 
-    /*
-     * Возвращает локализованное описание индикатора.
-     * Описание используется в UI выбора или справке по индикаторам.
-     */
     @Override
     public String getDescription() {
         return localized(KEY + ".description");
     }
 
-    /*
-     * Возвращает локализованные теги.
-     * Теги помогают искать индикатор в пользовательском интерфейсе.
-     */
     @Override
     public String getTags() {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Задаёт стартовый макет слоя.
-     * Индикатор появляется снизу слева с базовым размером 750 x 100.
-     */
+    /* Макет по умолчанию: слой 750 x 100, выравнивание снизу/слева, отступы (left, top, right, bottom) = 100, null, null, 100. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
@@ -115,10 +91,7 @@ public class DistanceTextIndicator extends Indicator {
         maket.setLayerSize(750d, 100d);
     }
 
-    /*
-     * Регистрирует свойства индикатора для SDK.
-     * Порядок массива определяет порядок отображения свойств в панели настроек.
-     */
+    /* Порядок свойств = порядок в панели настроек и в JSON. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -130,54 +103,35 @@ public class DistanceTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Уточняет группы отображения отдельных свойств в UI.
-     * Шрифт единиц идёт в группу FONT, выбор единиц — в APPEARANCE.
-     */
+    /* Шрифт единицы - в группе "Шрифт", единицы измерения - в группе "Внешний вид". */
     @Override
     public void configureDisplay(DisplayConfig config) {
         config.set(mUnitFont, PropertyGroup.FONT);
         config.set(mUnits, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Выполняет отрисовку индикатора для текущего кадра.
-     * Метод получает данные дистанции, форматирует текст и рисует его с выбранным выравниванием.
-     */
+    /* Рисование: атом дистанции, перевод в единицы, подстановка в шаблон, вывод текста. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         DistanceTextContext ctx = (DistanceTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /*
-         * Время плеера хранится в UTC. SensorProperty.queryAtom ждёт raw-time
-         * сенсора, поэтому UTC сначала переводится в шкалу выбранного источника.
-         */
-        long rawTime = mDistanceSensor.convertToRawTime(ctx.player.time);
-        /*
-         * В preview редактора пользователь может скраббить timeline за границы
-         * сенсорного диапазона. clampToSensorRange прижимает время к ближайшей
-         * записи, чтобы редактор всё равно показал значение. В финальном рендере
-         * clamp не применяется: за пределами данных индикатор честно ничего не рисует.
-         */
-        if (ctx.player.isPreview) {
-            rawTime = mDistanceSensor.clampToSensorRange(rawTime);
-        }
-        /* Если на этот момент в источнике нет атома, индикатор ничего не рисует. */
-        DistanceSensorAtom atom = mDistanceSensor.queryAtom(rawTime);
+        /* Атом на время кадра. Нет данных - кадр не рисуется. */
+        DistanceSensorAtom atom = ctx.distance.queryAtom();
         if (atom == null) {
             return;
         }
 
-        /* Последний атом используется как источник полной дистанции трека. */
-        DistanceSensorAtom lastAtom = mDistanceSensor.queryLast();
+        /* Последний атом сенсора: по нему определяется полная дистанция. */
+        DistanceSensorAtom lastAtom = ctx.distance.queryLast();
+        /* Полная дистанция - дистанция на конце окна последнего атома, в миллиметрах. */
         long distanceFullMm = lastAtom != null ? lastAtom.getNextDistance() : 0;
 
-        /* Базовые значения переводятся в выбранные пользователем единицы. */
+        /* Число и подпись единицы. Единица для curr и full выбирается независимо. */
         UnitValue curr = ctx.units.distanceParts(atom.distance);
         UnitValue full = ctx.units.distanceParts(distanceFullMm);
 
-        /* Шаблон собирает итоговую строку из текущей и полной дистанции. */
+        /* Порядок значений совпадает с порядком переменных: currNum, currUnit, fullNum, fullUnit. */
         String text = ctx.template.makeText(
                 curr.value(), curr.unit(),
                 full.value(), full.unit()
@@ -189,13 +143,11 @@ public class DistanceTextIndicator extends Indicator {
         Font font = ctx.valueText.toFont(ctx.scale);
         g.setFont(font);
 
+        /* Весь текст рисуется одним шрифтом valueText. */
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Объявляет доступные skin-пресеты индикатора.
-     * Сейчас есть один preset: minimal, который меняет шаблон текста.
-     */
+    /* Скин "minimal" меняет только шаблон текста. */
     @Override
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
@@ -205,29 +157,20 @@ public class DistanceTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Вложенное свойство шаблона.
-     * Оно объявляет default/minimal текст и доступные переменные.
-     */
+    /* Шаблон. NAME внутри класса - унаследованное "textTemplate", поэтому ключи локализации ...distanceText.textTemplate.* */
     static class DistanceTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
         private static final String KEY_PROPERTY_TEMPLATE = KEY_PROPERTY + ".template";
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
-        /*
-         * Возвращает локализованный шаблон по умолчанию.
-         * Именно он используется, пока пользователь не изменил текстовый формат.
-         */
+        /* Шаблон по умолчанию из локализации: {currNum} {currUnit} из {fullNum} {fullUnit} (в русской локали). */
         @Override
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
-        /*
-         * Объявляет переменные шаблона.
-         * Порядок переменных должен совпадать с порядком аргументов makeText в render.
-         */
+        /* Четыре переменные и их форматы по умолчанию. */
         @Override
         protected Var[] defineVars() {
             return new Var[]{
@@ -238,48 +181,38 @@ public class DistanceTextIndicator extends Indicator {
             };
         }
 
-        /*
-         * Создаёт transfer для minimal skin.
-         * Он подменяет только текстовый шаблон, не меняя остальные свойства.
-         */
+        /* Шаблон скина: {currNum} {currUnit}, форматы переменных не меняются. */
         public IndicatorSkinTransfer skinMinimal() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".minimal"));
         }
     }
 
-    /*
-     * Runtime-контекст фиксирует снимки свойств для конкретного кадра рендера.
-     * Render использует подготовленные context-объекты вместо прямого чтения property.
-     */
+    /* Контекст кадра: значения свойств на момент отрисовываемого кадра. */
     public class DistanceTextContext extends IndicatorContext {
 
+        public final DistanceSensorProperty.SensorContext distance;
         public final FontColorProperty.FontColorContext valueText;
         public final FontProperty.FontContext unitFont;
         public final TextAlignProperty.TextAlignContext textAlign;
         public final TextTemplateProperty.TextTemplateContext template;
         public final MeasurementProperty.Context units;
 
-        /*
-         * Создаёт контекст рендера.
-         * Внутри подготавливаются context-объекты всех свойств, нужных render.
-         */
-        public DistanceTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            valueText = mValueText.createContext();
-            unitFont = mUnitFont.createContext();
-            textAlign = mTextAlign.createContext();
-            template = mTemplate.createContext();
-            units = mUnits.createContext();
+        /* Контексты свойств создаются по кадру (createContext(frame)). */
+        public DistanceTextContext(FrameContext frame) {
+            super(frame);
+            distance = mDistanceSensor.createContext(frame);
+            valueText = mValueText.createContext(frame);
+            unitFont = mUnitFont.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            template = mTemplate.createContext(frame);
+            units = mUnits.createContext(frame);
         }
     }
 
-    /*
-     * Создаёт специализированный контекст индикатора.
-     * SDK вызывает этот метод перед рендером слоя.
-     */
+    /* Фабрика контекста, вызывается на каждый кадр. */
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new DistanceTextContext(player, canvas);
+    public IndicatorContext createContext(FrameContext frame) {
+        return new DistanceTextContext(frame);
     }
 
 }
@@ -287,31 +220,30 @@ public class DistanceTextIndicator extends Indicator {
 
 ## Назначение
 
-`DistanceTextIndicator` — текстовый индикатор пройденной дистанции. Берёт значение из выбранного пользователем источника, переводит в его систему единиц измерения, форматирует через шаблон и рисует строку на слое. Подходит для оверлеев вида «текущая дистанция / полная дистанция трека».
+`DistanceTextIndicator` выводит текстом дистанцию, пройденную к текущему кадру, и полную дистанцию трека. Единицы измерения выбираются отдельным свойством `measurement`, а вид строки задаётся шаблоном текста.
 
 ## Как работает
 
-**Данные.** Через [`DistanceSensorProperty`][javadoc-DistanceSensorProperty] индикатор берёт два [`DistanceSensorAtom`][javadoc-DistanceSensorAtom]: текущий (на момент `ctx.player.time`, переведённый в raw-time сенсора) и `queryLast()` для расчёта полной дистанции трека. В preview редактора время прижимается к диапазону сенсора (`clampToSensorRange`) — в финальных рендерах нет.
+**Данные.** `DistanceSensorProperty` (JSON-ключ `Distance`) даёт `ctx.distance`. Текущая дистанция берётся из `ctx.distance.queryAtom()` — поле `atom.distance` в миллиметрах. Полная дистанция берётся из `ctx.distance.queryLast()` как `getNextDistance()`, то есть дистанция на конце окна последнего атома; если последнего атома нет, она равна 0. Если для кадра нет атома, `render` ничего не рисует.
 
-**Настройки.** Шесть пользовательских свойств: источник данных, шрифт+цвет основного текста ([`FontColorProperty`][javadoc-FontColorProperty]), шрифт единиц измерения (зарезервирован, см. ниже), выравнивание ([`TextAlignProperty`][javadoc-TextAlignProperty]), система единиц ([`MeasurementProperty`][javadoc-MeasurementProperty] для `UnitKind.DISTANCE`) и шаблон строки ([`TextTemplateProperty`][javadoc-TextTemplateProperty] с переменными `currNum / currUnit / fullNum / fullUnit`).
+**Настройки.** Шесть свойств в порядке `Distance`, `valueText`, `unitFont`, `textAlign`, `measurement`, `textTemplate`.
 
-**Рисование.** Текущая и полная дистанции переводятся в выбранные единицы через `MeasurementProperty.Context.distanceParts(mm)` → пара `value + unit`. Эти пары подставляются в шаблон, итоговая строка рисуется через `TextAlignProperty.drawText` с включённым antialiasing. Без рамок и фона — только текст.
+- `valueText` — `FontColorProperty` («Шрифт значения»), размер 48; именно им рисуется весь текст.
+- `unitFont` — `FontProperty` («Шрифт единицы»), размер 28. Значение сохраняется и показывается в панели, но `render()` его не использует: единица выводится тем же шрифтом, что и число.
+- `textAlign` — `TextAlignProperty`, по умолчанию `CENTER`.
+- `measurement` — `MeasurementProperty(UnitKind.DISTANCE)`: система измерений, формат единицы и единица дистанции. `ctx.units.distanceParts(мм)` возвращает пару «число, подпись». Если единица не выбрана (система «Из глобальных настроек»), единица подбирается автоматически под значение, поэтому `{currUnit}` и `{fullUnit}` могут различаться (например, «850,00 м из 10 км»).
+- `textTemplate` — вложенный `DistanceTextTemplateProperty` с переменными `currNum` (`%.2f`), `currUnit` (`%s`), `fullNum` (`%.0f`), `fullUnit` (`%s`).
+
+В `configureDisplay()` шрифт единицы относится к группе «Шрифт», а единицы измерения — к группе «Внешний вид».
+
+**Скин.** `minimal` подменяет только текст шаблона на `{currNum} {currUnit}`; форматы переменных остаются прежними.
+
+**Рисование.** Включается сглаживание, берётся шрифт `valueText` с учётом `ctx.scale`, ставится цвет шрифта, текст выводится через `ctx.textAlign.drawText(...)` в границах слоя.
 
 ## Особенности и ограничения
 
-- `mUnitFont` объявлен и попадает в context, но в текущем `render()` не используется: вся строка рисуется одним шрифтом из `mValueText`. Если понадобится отдельный стиль единиц — render надо разбить на части.
-- Без атома (`queryAtom == null`) индикатор полностью пропускает отрисовку — без placeholder и без последнего известного значения.
-- Без последнего атома (`queryLast == null`) полная дистанция считается равной `0`; текущая дистанция всё равно показывается.
-- Скин `minimal` меняет только шаблон текста; шрифт, цвет, источник, единицы — не трогает.
-
-[javadoc-DistanceSensorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DistanceSensorProperty.html
-[javadoc-DistanceSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/DistanceSensorAtom.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-[javadoc-MeasurementProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/measurement/MeasurementProperty.html
-
-
-
-
-
+- Нет данных на кадре — слой пустой (в отличие от `SpeedometerIndicator`, который рисует нулевое значение).
+- `unitFont` пока не влияет на рисование; менять размер единицы отдельно от числа нельзя.
+- Единицы `curr` и `full` подбираются независимо, если выбрана автоматическая единица.
+- Значения шаблона форматируются через `String.format`; при ошибке формата (например, неверная строка в `vars`) переменная заменяется пустой строкой.
+- Имена свойств (`Distance`, `valueText`, `unitFont` и т. д.) входят в сохранённый формат: переименование ломает загрузку проектов.

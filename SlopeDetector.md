@@ -1,10 +1,10 @@
 # SlopeDetector
 
-[Up](Code) | [Previous](MillimetersChart) | [Next](SlopeGroup) | [Русский](RU-SlopeDetector)
+[Up](Code) | [Previous](GeoPlaceLabelsFigure) | [Next](SlopeGroup) | [Русский](RU-SlopeDetector)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [SlopeDetector.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeDetector.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [SlopeDetector.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeDetector.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.slope;
@@ -14,16 +14,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /*
- * Streaming detector of slope groups. Accepts atoms one by one in timeRaw order,
- * gathers them into groups — consecutive atoms with the same slopeType.
- * Used in VelitaskPlagin.onSourceImported when importing a source.
+ * Streaming detector of slope groups. Accepts atoms one at a time in time order
+ * and collects consecutive atoms with the same slopeType into groups.
  */
 public class SlopeDetector {
 
-    /* The group into which atoms are currently accumulated. */
+    /* The group that atoms are currently accumulated into. */
     private SlopeGroup mCurrentGroup;
-
-    /* All collected groups, in formation order (by timeRaw). */
+    /* All collected groups in the order they were formed. */
     private final List<SlopeGroup> mGroups = new ArrayList<>();
 
     public List<SlopeGroup> getGroups() {
@@ -35,22 +33,18 @@ public class SlopeDetector {
     }
 
     /*
-     * Feeds the detector one atom. Returns true if a new group started
-     * (atom type != current type), false if the atom continued the current one.
-     * Each atom lands in exactly one group — the current group at call time.
+     * Adds an atom. Returns true if a new group has started
+     * (the first atom or a change of slopeType), and false if the atom was appended to the current one.
      */
     public boolean add(SlopeSensorAtom a) {
         if (mCurrentGroup == null) {
-            /* First atom — starts the first group. */
             mGroups.add(mCurrentGroup = new SlopeGroup(a));
             return true;
         }
         if (mCurrentGroup.getType() == a.slopeType) {
-            /* Type matched — continue the current group. */
             mCurrentGroup.add(a);
             return false;
         }
-        /* Type changed — close the old group and open a new one. */
         mGroups.add(mCurrentGroup = new SlopeGroup(a));
         return true;
     }
@@ -59,22 +53,19 @@ public class SlopeDetector {
 
 ## Purpose
 
-`SlopeDetector` is a streaming aggregator of slope atoms into groups. It is called from [`VelitaskPlagin.onSourceImported`](VelitaskPlagin) when importing a source with a slope sensor: the detector is pumped through all track atoms and returns a list of slope groups — maximal continuous series of atoms with the same `slopeType` (ascent, descent, flat).
+`SlopeDetector` merges a sequence of slope atoms (`SlopeSensorAtom`) into groups — continuous sections of one type: uphill, downhill or flat. The groups are then used to build the rows of the `slope_groups` table, which are used by [SlopeTextIndicator](SlopeTextIndicator) and [SlopeChartIndicator](SlopeChartIndicator).
 
 ## How it works
 
-**Data.** Input — [`SlopeSensorAtom`][javadoc-SlopeSensorAtom] atoms one by one in `timeRaw` order. Output — `List<SlopeGroup>` through `getGroups()`.
-
-**Algorithm.** Simple state machine: the first atom starts the first group. Each next one: if `slopeType == current.type` → it is added to the current group; otherwise → it closes the old group and opens a new one with this atom as the first.
+- The detector is streaming: the calling code passes atoms one at a time in `timeRaw` order.
+- The first atom opens the first group.
+- Each following atom is compared by `slopeType` with the current group: if it matches, it is appended to it (`add` returns `false`); if not, a new group is opened (`add` returns `true`).
+- `getGroups()` returns all groups in creation order, `getCurrentGroup()` returns the last opened one.
+- Usage: `VelitaskPlagin.onSourceImported` reads all atoms of the slope sensor in `timeRaw` order, runs them through the detector, then calls `SlopeGroup.buildAtom` for each group and writes the result to the plugin database (see [VelitaskPlagin](VelitaskPlagin)). The return value of `add` is not used there.
 
 ## Features and limitations
 
-- **Streaming, not batch** — atoms must come in `timeRaw` order. Out of order means groups will be split incorrectly.
-- **Each atom → exactly one group** — there are no atoms outside groups.
-- **No immutability checks** — repeated `add()` calls after construction are valid (they simply continue the stream), but semantically they make no sense after `getGroups()`.
-
-[javadoc-SlopeSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/SlopeSensorAtom.html
-
-
-
-
+- The detector does not smooth the data: every short-lived change of `slopeType` creates a separate group, including one made of a single atom.
+- The order of atoms is not checked — with unsorted input the groups will be wrong.
+- The detector knows nothing about the database or the sensor; the sensor identifier and the group number (`measureIndex`) are filled in later in `SlopeGroup.buildAtom`.
+- It is not thread-safe: one instance per import pass.

@@ -1,10 +1,10 @@
 # Speedometer JSON
 
-[Back to list](User-JSON) | [Indicator page](User-SpeedometerIndicator) | [Russian](RU-User-JSON-SpeedometerIndicator)
+[Back to list](User-JSON) | [Indicator page](User-SpeedometerIndicator) | [Русский](RU-User-JSON-SpeedometerIndicator)
 
 ## Purpose
 
-This page describes the JSON template for the `speedometer` indicator for manual `.vttp` editing.
+This page describes the JSON template of the `speedometer` indicator for manual editing of `.vttp`: which fields exist and which values are allowed.
 
 ## Full Template
 
@@ -15,24 +15,37 @@ This page describes the JSON template for the `speedometer` indicator for manual
     "maket": { "preset": "auto" },
     "properties": {
       "Distance": {},
-      "speedScale": {"value":2},
-      "font": {"name":"Dialog","style":{"value":0},"size":{"value":120},"color":{"r":255,"g":255,"b":255,"a":255}},
-      "textTemplate": {"template":"{curr}","vars":{"curr":"%.0f"}},
-      "scaleColor": {"r":255,"g":255,"b":255,"a":255},
-      "arrowFillColor": {"r":204,"g":88,"b":84,"a":255},
-      "arrowStrokeColor": {"r":255,"g":255,"b":255,"a":255},
-      "tailColor": {"r":103,"g":136,"b":166,"a":178},
-      "background": {"color":{"r":204,"g":204,"b":204,"a":255},"transparency":{"value":80}}
+      "speedScale": { "value": 2 },
+      "font": {
+        "name": "Dialog",
+        "style": 0,
+        "size": 120,
+        "color": { "r": 255, "g": 255, "b": 255, "a": 255 }
+      },
+      "textTemplate": {
+        "template": "{curr}",
+        "vars": { "curr": "%.0f" }
+      },
+      "scaleColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "arrowFillColor": { "r": 204, "g": 88, "b": 84, "a": 255 },
+      "arrowStrokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "tailColor": { "r": 103, "g": 136, "b": 166, "a": 178 },
+      "background": {
+        "color": { "r": 204, "g": 204, "b": 204, "a": 255 },
+        "transparency": {}
+      }
     }
   }
 }
 ```
 
+An empty object `{}` in `transparency` means the default value 80; to set your own, use `{"value": 80}`.
+
 ## Settings
 
 ### Distance
 
-Reads speed from the distance sensor.
+Selects the distance sensor that the speed is taken from. In a template leave it empty: the sensor is picked automatically when the indicator is added to a project.
 
 ```json
 {
@@ -42,142 +55,168 @@ Reads speed from the distance sensor.
 
 | Field | Values | What it does |
 |---|---|---|
-| sourceId | source id in the project | In a real Mixel, selects the data source. It may be omitted in a template. |
-| sensorId | sensor id in the source | In a real Mixel, selects the concrete sensor. It may be omitted in a template. |
+| `sourceId` | `{"value": number}` | Identifier of the source in the project. Not specified in a template. |
+| `sensorId` | `{"value": number}` | Identifier of the sensor in the source. Not specified in a template. |
 
 ### speedScale
 
-Selects the gauge maximum: 40, 80, 160, or 320.
+The maximum of the speedometer scale.
 
 ```json
 {
-  "speedScale": {"value":2}
+  "speedScale": {
+    "value": 2
+  }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value | number from the setting range | Setting value. |
+| `value` | `0`, `1`, `2`, `3` | Index of the selected scale. |
+
+| `value` | Scale |
+|---|---|
+| `0` | 40 km/h |
+| `1` | 80 km/h |
+| `2` | 160 km/h (default) |
+| `3` | 320 km/h |
 
 ### font
 
-Changes the size, style, and color of the speed number.
+The font and color of the number in the center.
 
 ```json
 {
-  "font": {"name":"Dialog","style":{"value":0},"size":{"value":120},"color":{"r":255,"g":255,"b":255,"a":255}}
+  "font": {
+    "name": "Dialog",
+    "style": 0,
+    "size": 120,
+    "color": { "r": 255, "g": 255, "b": 255, "a": 255 }
+  }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| value or nested fields | depends on the setting type | Stores the setting value. |
+| `name` | string | Font name. |
+| `style` | `0`, `1`, `2` | Style: `0` plain, `1` bold, `2` italic. |
+| `size` | `1..999` | Font size. |
+| `color.r` | `0..255` | Red channel. |
+| `color.g` | `0..255` | Green channel. |
+| `color.b` | `0..255` | Blue channel. |
+| `color.a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### textTemplate
 
-Defines the text in the center of the speedometer. The main variable is current speed `{curr}`.
+The template of the number in the center. It builds a string from the current speed in km/h.
 
 ```json
 {
-  "textTemplate": {"template":"{curr}","vars":{"curr":"%.0f"}}
+  "textTemplate": {
+    "template": "{curr}",
+    "vars": {
+      "curr": "%.0f"
+    }
+  }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| template | string with variables in curly braces | Final text. |
-| vars | object with variable formats | Formats variable values. |
+| `template` | string | The resulting text with variables in curly braces. |
+| `vars` | object | Formats of the variables. |
 
-#### Template Variables
+#### Template variables
 
 | Variable | Default format | What it shows |
 |---|---|---|
-| `{curr}` | `%.0f` | Current speed calculated from the distance sensor and shown on the gauge. |
-
-The `float` skin changes `{curr}` to `%.1f`.
+| `{curr}` | `%.0f` | The current speed in km/h. |
 
 ### scaleColor
 
-Changes the color of scale ticks and numbers.
+The color of the tick marks and the scale numbers.
 
 ```json
 {
-  "scaleColor": {"r":255,"g":255,"b":255,"a":255}
+  "scaleColor": { "r": 255, "g": 255, "b": 255, "a": 255 }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### arrowFillColor
 
-Changes the needle fill color.
+The fill of the needle.
 
 ```json
 {
-  "arrowFillColor": {"r":204,"g":88,"b":84,"a":255}
+  "arrowFillColor": { "r": 204, "g": 88, "b": 84, "a": 255 }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### arrowStrokeColor
 
-Changes the needle outline color.
+The color of the needle outline and the central dot.
 
 ```json
 {
-  "arrowStrokeColor": {"r":255,"g":255,"b":255,"a":255}
+  "arrowStrokeColor": { "r": 255, "g": 255, "b": 255, "a": 255 }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### tailColor
 
-Changes the color of the arc behind the needle.
+The color of the "tail", the sector that is painted behind the needle.
 
 ```json
 {
-  "tailColor": {"r":103,"g":136,"b":166,"a":178}
+  "tailColor": { "r": 103, "g": 136, "b": 166, "a": 178 }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
+| `r` | `0..255` | Red channel. |
+| `g` | `0..255` | Green channel. |
+| `b` | `0..255` | Blue channel. |
+| `a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### background
 
-Changes the color and transparency of the round background.
+The color of the circle under the scale and its transparency.
 
 ```json
 {
-  "background": {"color":{"r":204,"g":204,"b":204,"a":255},"transparency":{"value":80}}
+  "background": {
+    "color": { "r": 204, "g": 204, "b": 204, "a": 255 },
+    "transparency": { "value": 80 }
+  }
 }
 ```
 
 | Field | Values | What it does |
 |---|---|---|
-| r | 0..255 | Red channel. |
-| g | 0..255 | Green channel. |
-| b | 0..255 | Blue channel. |
-| a | 0..255 | Alpha: 0 is transparent, 255 is opaque. |
-
+| `color.r` | `0..255` | Red channel. |
+| `color.g` | `0..255` | Green channel. |
+| `color.b` | `0..255` | Blue channel. |
+| `color.a` | `0..255` | Opacity of the color itself: `0` fully transparent, `255` opaque. |
+| `transparency.value` | `0..100` | Background transparency in percent: `0` opaque, `100` fully transparent. The default is `80`. An empty object `{}` means the default value 80; to set your own, use `{"value": 80}`. |

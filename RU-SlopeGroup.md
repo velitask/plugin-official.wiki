@@ -13,22 +13,18 @@ import com.velitask.sdk.data.SlopeSensorAtom;
 import java.util.ArrayList;
 import java.util.List;
 
-/*
- * Mutable-аккумулятор группы. Хранит атомы одного slopeType, может построить
- * сводный SlopeGroupAtom для записи в БД плагина (${table:slope_groups}).
- */
+/* Серия подряд идущих атомов уклона одного типа; из неё строится строка для БД (SlopeGroupAtom). */
 public class SlopeGroup {
 
-    /* DB-id записи в slope_groups. Заполняется после INSERT'а через setId(). */
+    /* Идентификатор строки в таблице групп; назначается после вставки в БД. */
     private long mId;
 
-    /* Тип группы: -1 down, 0 plain, 1 up. Фиксируется первым атомом. */
+    /* Тип уклона группы: -1 спуск, 0 равнина, 1 подъём. */
     private final int mType;
-
-    /* Атомы группы в порядке поступления (timeRaw). */
+    /* Атомы группы в порядке времени. */
     private final List<SlopeSensorAtom> mList = new ArrayList<>();
 
-    /* Конструктор — стартует группа от первого атома. Тип берётся из него. */
+    /* Группа создаётся первым атомом и берёт его тип. */
     public SlopeGroup(SlopeSensorAtom first) {
         mType = first.slopeType;
         mList.add(first);
@@ -50,18 +46,13 @@ public class SlopeGroup {
         mId = id;
     }
 
-    /* Добавление атома. SlopeDetector гарантирует что тип совпадает. */
     public void add(SlopeSensorAtom atom) {
         mList.add(atom);
     }
 
     /*
-     * Построение сводного SlopeGroupAtom для INSERT в slope_groups.
-     * Агрегаты:
-     *   timeRaw, distance, elevation — от первого атома группы;
-     *   duration, distanceDelta, elevationDelta — суммарные по группе;
-     *   eleUp, eleDown — раздельные накопители (>0 в Up, <0 в Down);
-     *   slopePercent — средний процент уклона по группе, scaled ×10000.
+     * Строит строку для таблицы групп: границы по первому и последнему атому,
+     * суммы набора и сброса высоты, процент уклона (x100).
      */
     public SlopeGroupAtom buildAtom(long sensorId, int measureIndex) {
         SlopeGroupAtom g = new SlopeGroupAtom();
@@ -70,29 +61,24 @@ public class SlopeGroup {
         g.measureIndex = measureIndex;
         g.slopeType = mType;
 
-        /* Пустая группа — возвращаем минимально заполненный атом. */
         if (mList.isEmpty()) {
             return g;
         }
+        /* Начало группы - первый атом, конец - окно последнего атома. */
         SlopeSensorAtom first = mList.get(0);
         SlopeSensorAtom last = mList.get(mList.size() - 1);
 
         g.timeRaw = first.timeRaw;
-        /* Длительность группы = (timeRaw + duration последнего) − timeRaw первого. */
         g.duration = (last.timeRaw + last.duration) - first.timeRaw;
         g.distance = first.distance;
         g.elevation = first.elevation;
 
-        /* Дельты: end - start, считаются по последнему атому через его *Delta. */
         long endDistance = last.distance + last.distanceDelta;
         int endElevation = last.elevation + last.elevationDelta;
         g.distanceDelta = endDistance - first.distance;
         g.elevationDelta = endElevation - first.elevation;
 
-        /*
-         * eleUp / eleDown — раздельные накопители по знаку elevationDelta.
-         * Считают полный «вертикальный путь» внутри группы, не нетто.
-         */
+        /* Набор и сброс высоты: суммы положительных и отрицательных приращений высоты атомов (сброс - со знаком минус). */
         int eleUp = 0;
         int eleDown = 0;
         for (SlopeSensorAtom a : mList) {
@@ -105,13 +91,8 @@ public class SlopeGroup {
         g.eleUp = eleUp;
         g.eleDown = eleDown;
 
-        /*
-         * Средний процент уклона: ele/dist × 100 с дополнительным ×100 для
-         * хранения в int без потери точности. 10000 значит ровно 100 %.
-         * При distanceDelta=0 (тождественная точка) — оставляем 0.
-         */
+        /* Процент x100: приращение высоты * 10000 / длина. При нулевой длине остаётся 0. */
         if (g.distanceDelta > 0) {
-            // slopePercent scaled ×100: ele_mm / dist_mm × 100 × 100 = ele*10000/dist
             g.slopePercent = (int) (g.elevationDelta * 10000L / g.distanceDelta);
         }
         return g;
@@ -121,27 +102,22 @@ public class SlopeGroup {
 
 ## Назначение
 
-`SlopeGroup` — mutable-аккумулятор одной slope-группы. Хранит коллекцию атомов одного типа уклона и умеет вычислить сводный [`SlopeGroupAtom`](RU-SlopeGroupAtom) — компактную «карточку» группы для INSERT в таблицу плагина `slope_groups`.
+`SlopeGroup` — группа подряд идущих атомов уклона одного типа (`slopeType`). Создаётся [SlopeDetector](RU-SlopeDetector) и умеет превратиться в строку таблицы `slope_groups` — [SlopeGroupAtom](RU-SlopeGroupAtom).
 
 ## Как работает
 
-**Состояние.** Тип уклона (`int`, фиксируется конструктором), список атомов (`ArrayList<SlopeSensorAtom>`), DB-id (заполняется после INSERT'а внешне через `setId()`).
-
-**`buildAtom(sensorId, measureIndex)`.** Рассчитывает сводные значения:
-- **Времена/координаты начала** — от первого атома (`timeRaw`, `distance`, `elevation`).
-- **Длительность и дельты** — полные накопления от начала до конца группы (включая `duration` последнего атома).
-- **`eleUp` / `eleDown`** — раздельные накопители «полного вертикального пути»: сумма положительных elevationDelta в `eleUp`, сумма отрицательных в `eleDown` (отрицательное!). Это **не** нетто (`elevationDelta`), а суммарная вертикальная работа.
-- **`slopePercent`** — средний процент уклона по группе, scaled ×10000 (целочисленное хранение без потери точности; 10000 == 100%). Формула: `elevationDelta × 10000 / distanceDelta`.
+- Тип группы (`-1` спуск, `0` равнина, `1` подъём) фиксируется по первому атому и не меняется.
+- `buildAtom(sensorId, measureIndex)` собирает строку:
+  - `timeRaw` и `distance`, `elevation` — по первому атому; `duration` — от начала первого атома до конца последнего (`last.timeRaw + last.duration - first.timeRaw`);
+  - `distanceDelta` и `elevationDelta` — разности между концом последнего атома (`distance + distanceDelta`, `elevation + elevationDelta`) и началом первого;
+  - `eleUp` — сумма положительных, `eleDown` — сумма отрицательных `elevationDelta` атомов (значение отрицательное);
+  - `slopePercent` — `elevationDelta * 10000 / distanceDelta`, то есть процент уклона, умноженный на 100, целая часть; при `distanceDelta <= 0` остаётся 0.
+- `id` строки по умолчанию 0; настоящий идентификатор присваивается после вставки в БД через `setId`.
+- Все расстояния и высоты — в миллиметрах, как в атомах датчика.
 
 ## Особенности и ограничения
 
-- **`mType` фиксируется первым атомом** — нельзя переопределить позже. SlopeDetector следит, чтобы все добавляемые атомы имели тот же тип.
-- **`eleUp` положительное, `eleDown` отрицательное** — не путать со «сумма абсолютных подъёмов / спусков». Для абсолютной величины спусков `Math.abs(eleDown)` (так делают индикаторы).
-- **`slopePercent` scaled ×10000** — значит для отображения в UI нужно делить на 100 (получим обычные проценты с двумя знаками после точки). [`Angle.slopePercentToPercent`](https://github.com/abricos-platform/com.velitask.units) делает это.
-- **`distanceDelta == 0`** оставляет `slopePercent = 0` — защита от деления на ноль.
-- **Tracker-pattern**: `mId` ставится извне после INSERT'а — в момент построения группы id ещё нет.
-
-
-
-
-
+- Пустой список атомов в конструкторе невозможен (первый атом передаётся сразу); проверка на пустоту в `buildAtom` — страховка.
+- Процент уклона вычисляется по группе целиком: он усредняет все атомы группы и может отличаться от процентов отдельных атомов.
+- Целочисленное деление отбрасывает дробную часть к нулю: уклон меньше 0,01% превращается в 0.
+- `eleUp` и `eleDown` вычисляются в группе, но индикаторы плагина показывают накопленные значения атома, а не эти.

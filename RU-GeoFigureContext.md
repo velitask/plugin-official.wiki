@@ -1,6 +1,6 @@
 # GeoFigureContext
 
-[Вверх](RU-Code) | [Предыдущий](RU-SlopeGroupAtom) | [Следующий](RU-GeoPositionFigure) | [English](GeoFigureContext)
+[Вверх](RU-Code) | [Предыдущий](RU-LineIndicator) | [Следующий](RU-GeoTrackFigure) | [English](GeoFigureContext)
 
 ## Полный исходник с краткими пояснениями
 
@@ -11,75 +11,56 @@ package com.velitask.plugin.official.geo;
 
 import com.velitask.plugin.official.GeoMapIndicator;
 import com.velitask.sdk.figures.FigureContext;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Point2D;
 import org.abricos.geo.MapZoom;
 
-/*
- * Базовый figure-контекст для всех geo-фигур поверх GeoMapIndicator.
- * Предоставляет helper-методы toScreenX/toScreenY — конверсию
- * (lat, lon) в пиксельные координаты слоя с учётом текущего zoom и центра.
- */
+/* Базовый контекст всех геофигур: копия геометрии карты из контекста индикатора. */
 public class GeoFigureContext extends FigureContext<GeoMapIndicator.GeoMapContext> {
 
-    /* Уровень zoom карты (mirrored из GeoMapContext). */
+    /* Зум кадра; null, если гео-сенсор не выбран. */
     public MapZoom zoom;
 
-    /* Центр карты в global pixel coordinates на текущем zoom. */
+    /* Центр карты в глобальных пикселях тайлов на этом зуме. */
     public double centerPx;
     public double centerPy;
 
-    /*
-     * Конструктор копирует zoom + центр из контекста индикатора. Это всё,
-     * что нужно фигурам для проекции (lat, lon) → screen pixel.
-     */
+    /* Матрица карты индикатора: сдвиг, масштаб, наклон, поворот. */
+    public AffineTransform mapTransform;
+
+    /* Значения копируются из контекста индикатора один раз на кадр. */
     public GeoFigureContext(GeoMapIndicator.GeoMapContext indCtx) {
         super(indCtx);
         zoom = indCtx.zoom;
         centerPx = indCtx.centerPx;
         centerPy = indCtx.centerPy;
+        mapTransform = indCtx.mapTransform;
     }
 
-    /*
-     * Lon → screen X: глобальная pixel X на текущем zoom минус центр карты,
-     * плюс центр слоя. То есть «насколько правее центра карты эта точка».
-     */
-    public int toScreenX(double lon) {
-        double globalX = zoom.pixelX(lon);
-        return (int) (globalX - centerPx + width / 2.0);
-    }
-
-    /*
-     * Lat → screen Y: аналогично X. Lat → globalY уже инвертирован
-     * (lat растёт на север = global Y уменьшается), MapZoom.pixelY об этом
-     * заботится внутри.
-     */
-    public int toScreenY(double lat) {
-        double globalY = zoom.pixelY(lat);
-        return (int) (globalY - centerPy + height / 2.0);
+    /* Широта/долгота -> пиксели карты -> экранная точка через mapTransform (с учётом поворота и наклона). */
+    public Point2D.Double toScreen(double lat, double lon) {
+        Point2D.Double p = new Point2D.Double(zoom.pixelX(lon), zoom.pixelY(lat));
+        mapTransform.transform(p, p);
+        return p;
     }
 }
 ```
 
 ## Назначение
 
-`GeoFigureContext` — общий базовый context для всех figures внутри `GeoMapIndicator`. Передаётся в [`Figure.render(...)`][javadoc-Figure] методы: даёт `toScreenX(lon)` / `toScreenY(lat)` — единственное, что нужно фигуре для рисования геокоординат на канвасе. Состояние карты (zoom, центр) копируется из родительского `GeoMapContext` в момент создания.
+`GeoFigureContext` — общий базовый контекст для всех фигур карты [GeoMapIndicator](RU-GeoMapIndicator). Он берёт из контекста индикатора готовую геометрию (зум, центр карты, матрицу) и даёт единственный метод `toScreen(lat, lon)`, который переводит географическую точку в координаты слоя. Фигуры [GeoTrackFigure](RU-GeoTrackFigure), [GeoPositionFigure](RU-GeoPositionFigure), [GeoPlaceBoundaryFigure](RU-GeoPlaceBoundaryFigure) и [GeoPlaceLabelsFigure](RU-GeoPlaceLabelsFigure) расширяют его собственными вложенными контекстами со своими свойствами.
 
 ## Как работает
 
-**Состояние.** Три поля: `zoom` ([`MapZoom`][geo-mapzoom]), `centerPx` / `centerPy` (мировые pixel-координаты центра карты при этом zoom). Плюс `width`/`height` слоя — наследуются от `FigureContext`.
+**Данные.** Контекст наследует `FigureContext<GeoMapIndicator.GeoMapContext>`, поэтому через `indicator` доступен весь контекст индикатора, а `graphics`, `width`, `height` и `scale` приходят от базового `FigureContext`. Четыре собственных поля — `zoom`, `centerPx`, `centerPy` и `mapTransform` — копируются из `GeoMapContext` в конструкторе.
 
-**Конверсия.** Lat/lon → пиксельные координаты слоя. `MapZoom.pixelX(lon)` даёт глобальную X в OSM-tile-системе, вычитаем центр карты (получаем смещение от центра), прибавляем `width/2` (центр слоя). То же для Y.
+**Настройки.** Свойств у класса нет. Свойства фигур читают вложенные контексты через `mX.get(indCtx)` или `mX.createContext(indCtx)`, где `indCtx` — контекст индикатора.
+
+**Рисование.** `toScreen(lat, lon)` вычисляет пиксель карты на текущем зуме (`zoom.pixelX(lon)`, `zoom.pixelY(lat)`) и пропускает его через `mapTransform`. Один и тот же метод учитывает смещение к центру кадра, дробный масштаб режима «Уместить трек», сжатие 3D-наклона и поворот. Результат — экранная точка `Point2D.Double` в системе координат слоя, без округления.
 
 ## Особенности и ограничения
 
-- **Базовый класс для других figure-context'ов.** [`GeoPositionFigure.PositionContext`](RU-GeoPositionFigure) и [`GeoTrackFigure.TrackContext`](RU-GeoTrackFigure) расширяют его, добавляя свои свойства (color, size, line).
-- **Поля mutable** (`public`, не final) — наследники могут переопределить (хотя на практике не делают). Можно было бы запечатать, но это упрощение для figure-pattern.
-- **Y инвертирована корректно** — за счёт `MapZoom.pixelY(lat)` (Mercator y растёт на юг, что совпадает с pixel y сверху-вниз).
-- **Зависит от `GeoMapIndicator.GeoMapContext`** — figure-контекст знает родительский тип. Это обычная практика для типизированных figures в SDK.
-
-[javadoc-Figure]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/figures/Figure.html
-[geo-mapzoom]: https://github.com/abricos-platform/org.abricos.geo
-
-
-
-
-
+- Каждый вызов `toScreen(...)` создаёт новый `Point2D.Double`; в циклах по тысячам точек трека это единственная аллокация на точку.
+- Если зум равен `null` (нет гео-сенсора), вызывать `toScreen(...)` нельзя: фигуры сначала проверяют `zoom`.
+- Поля публичные и изменяемые, но фигуры должны только читать их; единый источник значений — `GeoMapContext`.
+- Метод не проверяет, попала ли точка в видимую область: отсечение выполняет сама фигура.

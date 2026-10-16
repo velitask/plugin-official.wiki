@@ -1,6 +1,6 @@
 # GeoPlaceBoundaryFigure
 
-[Вверх](RU-Code) | [Предыдущий](RU-GeoTrackFigure) | [Следующий](RU-GeoPlaceLabelsFigure) | [English](GeoPlaceBoundaryFigure)
+[Вверх](RU-Code) | [Предыдущий](RU-GeoPositionFigure) | [Следующий](RU-GeoPlaceLabelsFigure) | [English](GeoPlaceBoundaryFigure)
 
 ## Полный исходник с краткими пояснениями
 
@@ -24,10 +24,6 @@ import com.velitask.sdk.properties.PropertyGroup;
 import com.velitask.sdk.properties.SizeProperty;
 import com.velitask.sdk.properties.TransparencyProperty;
 import com.velitask.sdk.properties.VisibleProperty;
-import com.velitask.sdk.vector.OSMDataTypes;
-import com.velitask.sdk.vector.OSMFeature;
-import com.velitask.sdk.vector.OSMGeometryType;
-import com.velitask.sdk.vector.OSMVectorTile;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -40,38 +36,40 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.abricos.geo.GeoUtils;
+import org.abricos.geo.vector.Feature;
+import org.abricos.geo.vector.GeometryType;
+import org.abricos.geo.vector.VectorDataTypes;
+import org.abricos.geo.vector.VectorTile;
 
-/*
- * Figure для GeoMapIndicator: контуры (границы) населённых пунктов из векторных
- * OSM-данных. Полигоны строятся по слою PLACE_BOUNDARY; для НП, у которых есть
- * только нода (точка place), но нет площадного контура, контур синтезируется
- * кругом радиуса R(type) вокруг ноды.
- */
+/* Фигура «Границы населённых пунктов»: контур города, посёлка, села или деревни. */
 public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
 
+    /* Имя фигуры (поле type в JSON фигуры). */
     public static final String NAME = "placeBoundary";
 
+    /* Префикс ключей локализации. */
     private static final String KEY = GeoMapIndicator.KEY + "." + NAME;
 
-    /* Векторные тайлы грузятся максимум до zoom 12; выше — те же данные с overzoom. */
+    /* Векторные данные есть до зума 12; на больших зумах берётся тайл зума 12. */
     private static final int MAX_DATA_ZOOM = 12;
 
-    /* В режиме NEAREST расширяем поиск по кольцам тайлов до этого радиуса. */
+    /* Режим «Ближайший»: поиск расширяющимися кольцами тайлов, не дальше 6 колец. */
     private static final int NEAREST_MAX_RADIUS = 6;
-    /* Доп. кольца после первого попадания — страховка от «обрезанного» соседа. */
     private static final int NEAREST_SAFETY_RINGS = 1;
 
+    /* Все типы населённых пунктов. */
     private static final Set<String> ALL_PLACE_TYPES = Set.of(
-            OSMDataTypes.CITY, OSMDataTypes.TOWN, OSMDataTypes.VILLAGE, OSMDataTypes.HAMLET);
+            VectorDataTypes.CITY, VectorDataTypes.TOWN, VectorDataTypes.VILLAGE, VectorDataTypes.HAMLET);
 
-    /* Число вершин синтезированного круга-контура (радиус-фолбэк). */
+    /* Число сегментов круга, заменяющего границу, если у пункта есть только точка. */
     private static final int CIRCLE_POINTS = 24;
 
-    /* Режим выбора полигонов: текущий НП, ближайший или все в кадре. */
+    /* Режим: только активный (где сейчас позиция), ближайший, все полигоны. В JSON хранится индекс. */
     public enum DisplayMode {
         ACTIVE, NEAREST, ALL
     }
 
+    /* Свойство режима отображения; по умолчанию «Только активный». */
     private final EnumArrayProperty<DisplayMode> mMode
             = new EnumArrayProperty<>(DisplayMode.class) {
         @Override
@@ -94,12 +92,11 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /* Источник площадных контуров (PLACE_BOUNDARY). */
+    /* Источники векторных данных: границы и точки населённых пунктов; в JSON не сохраняются. */
     private final MapVectorProperty mVector = new MapVectorProperty();
-    /* Источник нод place (city/town/village/hamlet) для радиус-фолбэка. */
     private final MapPlacesProperty mPlaces = new MapPlacesProperty();
 
-    /* Линия контура: по умолчанию тёмно-оранжевая, 2px, диапазон 1..20. */
+    /* Линия контура: цвет по умолчанию (180, 80, 0), толщина 1..20, по умолчанию 2. */
     private final LineProperty mLine = new LineProperty();
 
     {
@@ -110,21 +107,25 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         mLine.getThickness().set(2);
     }
 
-    /* Заливка обычных контуров (полупрозрачная), включается mShowFill. */
+    /* Имя свойства цвета заливки. */
     private static final String FILL_COLOR = "fillColor";
+    /* Заливка контура (255, 160, 60, 60); рисуется при включённом «Показывать заливку». */
     private final ColorProperty mFillColor = new ColorProperty(
             new Color(255, 160, 60, 60), FILL_COLOR, localized(KEY + "." + FILL_COLOR + ".title"));
 
+    /* Показывать заливку обычных контуров; по умолчанию выключено. */
     private final VisibleProperty mShowFill = toggle("showFill", false);
 
-    /* Подсветка текущего НП (заливка + утолщённая линия). По умолчанию вкл. */
+    /* Подсвечивать текущий (или ближайший) контур; по умолчанию включено. */
     private final VisibleProperty mShowHighlight = toggle("showHighlight", true);
 
+    /* Имя свойства цвета подсветки. */
     private static final String HIGHLIGHT_COLOR = "highlightColor";
+    /* Цвет подсветки (255, 210, 70). */
     private final ColorProperty mHighlightColor = new ColorProperty(
             new Color(255, 210, 70), HIGHLIGHT_COLOR, localized(KEY + "." + HIGHLIGHT_COLOR + ".title"));
 
-    /* Прозрачность заливки подсветки (0..100), дефолт 55. */
+    /* Прозрачность подсветки 0..100, по умолчанию 55. */
     private final TransparencyProperty mHighlightTransparency = new TransparencyProperty() {
         @Override
         public Integer getDefault() {
@@ -132,7 +133,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
     };
 
-    /* Тоглы и пороги зума по типам НП: с какого zoom-уровня показывать контур. */
+    /* Для каждого типа пункта — включатель и минимальный зум: города с 8, посёлки с 10, сёла с 12, деревни с 14. */
     private final VisibleProperty mCityShow = toggle("cityShow", true);
     private final SizeProperty mCityZoom = zoomSpinner("cityZoom", 8);
 
@@ -145,7 +146,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
     private final VisibleProperty mHamletShow = toggle("hamletShow", true);
     private final SizeProperty mHamletZoom = zoomSpinner("hamletZoom", 14);
 
-    /* Фабрика VisibleProperty с локализованным title по имени. */
+    /* Фабрика включателей: имя, значение по умолчанию. */
     private VisibleProperty toggle(String name, boolean def) {
         return new VisibleProperty() {
             {
@@ -165,7 +166,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         };
     }
 
-    /* Фабрика спиннера zoom-порога (1..19). */
+    /* Фабрика счётчиков минимального зума: диапазон 1..19. */
     private SizeProperty zoomSpinner(String name, int def) {
         return new SizeProperty() {
             {
@@ -200,6 +201,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Порядок и состав сохраняемых свойств фигуры. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mMode,
@@ -213,6 +215,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Все настройки в группе внешнего вида; зумы — счётчики. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mMode, PropertyGroup.APPEARANCE);
         config.set(mLine, PropertyGroup.APPEARANCE);
@@ -229,12 +232,8 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /*
-     * Render: 1) собрать нужные типы НП по zoom-порогам; 2) собрать полигоны/ноды
-     * нужным режимом (ACTIVE/NEAREST/ALL); 3) для нод без площади синтезировать
-     * круг; 4) выбрать special-контур (текущий/ближайший) и нарисовать.
-     */
     @Override
+    /* Выбор данных по режиму, затем отрисовка контуров. */
     public void render(GeoFigureContext baseCtx) {
         BoundaryContext ctx = (BoundaryContext) baseCtx;
         if (ctx.zoom == null) {
@@ -242,28 +241,27 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
         int z = ctx.zoom.getLevel();
 
-        /* Какие типы показываем на текущем zoom (тогл + порог зума). */
+        /* Типы пунктов, разрешённые включателями и текущим зумом. */
         Set<String> required = new LinkedHashSet<>();
         if (ctx.cityShow && z >= ctx.cityZoom) {
-            required.add(OSMDataTypes.CITY);
+            required.add(VectorDataTypes.CITY);
         }
         if (ctx.townShow && z >= ctx.townZoom) {
-            required.add(OSMDataTypes.TOWN);
+            required.add(VectorDataTypes.TOWN);
         }
         if (ctx.villageShow && z >= ctx.villageZoom) {
-            required.add(OSMDataTypes.VILLAGE);
+            required.add(VectorDataTypes.VILLAGE);
         }
         if (ctx.hamletShow && z >= ctx.hamletZoom) {
-            required.add(OSMDataTypes.HAMLET);
+            required.add(VectorDataTypes.HAMLET);
         }
 
+        /* Для «Только активный» и «Ближайший» нужна позиция; без неё ничего не рисуется. */
         boolean active = ctx.displayMode == DisplayMode.ACTIVE;
         boolean nearest = ctx.displayMode == DisplayMode.NEAREST;
         boolean hasPos = !Double.isNaN(ctx.indicator.posLat) && !Double.isNaN(ctx.indicator.posLon);
-        /* Контур текущего НП нужен в ACTIVE или когда включена подсветка. */
         boolean needCurrent = hasPos && (active || ctx.showHighlight);
         if (active || nearest) {
-            /* Эти режимы привязаны к позиции — без неё рисовать нечего. */
             if (!hasPos) {
                 return;
             }
@@ -271,7 +269,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
             return;
         }
 
-        /* dataZoom = реальный zoom тайла; shift = overzoom выше MAX_DATA_ZOOM. */
+        /* Номер тайла данных вычисляется со сдвигом, если зум карты выше 12. */
         int dataZoom = Math.min(z, MAX_DATA_ZOOM);
         int shift = z - dataZoom;
         int maxData = (1 << dataZoom) - 1;
@@ -279,20 +277,19 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
 
         Set<String> seenPoly = new HashSet<>();
         Set<String> seenNode = new HashSet<>();
-        List<OSMFeature> polygons = new ArrayList<>();
-        List<OSMFeature> nodes = new ArrayList<>();
-        /* Ноды собираем только в ACTIVE/NEAREST (для радиус-фолбэка). */
+        List<Feature> polygons = new ArrayList<>();
+        List<Feature> nodes = new ArrayList<>();
         Set<String> nodeSubtypes = active
                 ? ALL_PLACE_TYPES
                 : (nearest ? (required.isEmpty() ? ALL_PLACE_TYPES : required) : null);
 
+        /* Только активный: один тайл под позицией. */
         if (active) {
-            /* Один тайл под позицией. */
             int px = clamp(((int) (ctx.zoom.pixelX(ctx.indicator.posLon) / GeoUtils.TILE_SIZE)) >> shift, maxData);
             int py = clamp(((int) (ctx.zoom.pixelY(ctx.indicator.posLat) / GeoUtils.TILE_SIZE)) >> shift, maxData);
             collectTile(px, py, dataZoom, preview, seenPoly, polygons, nodeSubtypes, seenNode, nodes);
+        /* Ближайший: кольца тайлов вокруг позиции, пока не найдены данные (плюс одно кольцо запаса). */
         } else if (nearest) {
-            /* Кольцевой обход тайлов от позиции наружу до первого попадания. */
             int ptx = ((int) (ctx.zoom.pixelX(ctx.indicator.posLon) / GeoUtils.TILE_SIZE)) >> shift;
             int pty = ((int) (ctx.zoom.pixelY(ctx.indicator.posLat) / GeoUtils.TILE_SIZE)) >> shift;
             Set<Long> requested = new HashSet<>();
@@ -307,13 +304,12 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
                 if (found >= 0 && rad >= found + NEAREST_SAFETY_RINGS) {
                     break;
                 }
-                /* В preview не ждём недокачанные тайлы — выходим раньше. */
                 if (found < 0 && preview && pending) {
                     break;
                 }
             }
+        /* Все полигоны: тайлы в радиусе видимой области вокруг центра карты. */
         } else {
-            /* ALL: все тайлы в видимом прямоугольнике карты. */
             double cx = ctx.centerPx;
             double cy = ctx.centerPy;
             double extra = Math.max(0.05, ctx.indicator.extraScale);
@@ -332,20 +328,15 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
                     if (!requested.add(pkey)) {
                         continue;
                     }
-                    /* В ALL ноды не нужны — контуры берём только из площадей. */
                     collectTile(px, py, dataZoom, preview, seenPoly, polygons, null, seenNode, nodes);
                 }
             }
         }
 
+        /* У пунктов без полигона контур заменяется кругом (город 2000 м, посёлок 1000 м, село 500 м, деревня 250 м). */
         if (active || nearest) {
-            /*
-             * Радиус-фолбэк: НП с нодой, но без площадного контура, получает
-             * синтезированный круг радиуса R(type). Ноды, попавшие внутрь любой
-             * уже загруженной площади, пропускаются — у них есть настоящий контур.
-             */
             int areaCount = polygons.size();
-            for (OSMFeature node : nodes) {
+            for (Feature node : nodes) {
                 boolean inArea = false;
                 for (int i = 0; i < areaCount; i++) {
                     if (contains(polygons.get(i).rings(), node.lon(), node.lat())) {
@@ -362,34 +353,32 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
             return;
         }
 
+        /* Толщина контура и цвет подсветки: alpha = 255 × (100 − прозрачность) / 100. */
         Graphics2D g = ctx.graphics;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         float lw = (float) Math.max(1.0, ctx.line.thickness * ctx.scale);
         BasicStroke baseStroke = new BasicStroke(lw, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-        /* Подсветка текущего рисуется утолщённой линией (×1.6). */
         BasicStroke highlightStroke = new BasicStroke(lw * 1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
 
         Color baseFill = ctx.fillColor;
-        /* Прозрачность подсветки → alpha заливки (transparency 0 = непрозрачно). */
         int hlAlpha = (int) Math.round(255.0 * (100 - ctx.highlightTransparency) / 100.0);
         Color highlightFill = new Color(ctx.highlightColor.getRed(), ctx.highlightColor.getGreen(),
                 ctx.highlightColor.getBlue(), Math.max(0, Math.min(255, hlAlpha)));
 
+        /* Разбор полигонов: особый (текущий или ближайший) и обычные; безымянные пропускаются. */
         List<Path2D.Double> normal = new ArrayList<>();
-        OSMFeature special = null;
+        Feature special = null;
         double bestDist = Double.MAX_VALUE;
         double cosLat = Math.cos(Math.toRadians(ctx.indicator.posLat));
-        for (OSMFeature poly : polygons) {
+        for (Feature poly : polygons) {
             double[][][] rings = poly.rings();
             if (rings == null || rings.length == 0) {
                 continue;
             }
-            /* Безымянные контуры пропускаем. */
             if (poly.getName() == null || poly.getName().isBlank()) {
                 continue;
             }
             if (nearest) {
-                /* В NEAREST из всех контуров выбираем один с минимальной дистанцией. */
                 String type = poly.getSubtype();
                 if (!required.isEmpty() && (type == null || !required.contains(type))) {
                     continue;
@@ -401,14 +390,12 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
                 }
                 continue;
             }
-            /* special = контур, внутри которого находится текущая позиция. */
             if (special == null && needCurrent
                     && contains(rings, ctx.indicator.posLon, ctx.indicator.posLat)) {
                 special = poly;
                 continue;
             }
             if (active) {
-                /* В ACTIVE обычные контуры не рисуем — только текущий. */
                 continue;
             }
             String type = poly.getSubtype();
@@ -420,9 +407,9 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
                 normal.add(path);
             }
         }
+        /* Рисование обычных контуров, затем особого: подсветка, при её отсутствии — заливка. */
         Path2D.Double current = special != null ? buildPath(ctx, special.rings()) : null;
 
-        /* Сначала обычные контуры. */
         for (Path2D.Double path : normal) {
             if (ctx.showFill) {
                 g.setColor(baseFill);
@@ -432,7 +419,6 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
             g.setStroke(baseStroke);
             g.draw(path);
         }
-        /* Текущий/ближайший — поверх, с подсветкой или обычной заливкой. */
         if (current != null) {
             if (ctx.showHighlight) {
                 g.setColor(highlightFill);
@@ -447,10 +433,10 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
     }
 
-    /* Обходит одно «кольцо» тайлов на расстоянии rad (квадрат Чебышёва). */
+    /* Собирает тайлы одного кольца вокруг позиции; возвращает true, если данные ещё грузятся. */
     private boolean collectRing(int ptx, int pty, int rad, int dataZoom, int maxData, boolean preview,
-            Set<Long> requested, Set<String> seenPoly, List<OSMFeature> polygons,
-            Set<String> nodeSubtypes, Set<String> seenNode, List<OSMFeature> nodes) {
+            Set<Long> requested, Set<String> seenPoly, List<Feature> polygons,
+            Set<String> nodeSubtypes, Set<String> seenNode, List<Feature> nodes) {
         boolean pending = false;
         for (int dx = -rad; dx <= rad; dx++) {
             for (int dy = -rad; dy <= rad; dy++) {
@@ -472,21 +458,16 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         return pending;
     }
 
-    /*
-     * Загружает один тайл: площади PLACE_BOUNDARY всегда, ноды place — если задан
-     * nodeSubtypes. В preview — неблокирующий getFeatures, иначе — *Blocking с
-     * таймаутом 5с. Возвращает true, если тайл ещё не докачан.
-     */
+    /* Загрузка тайла: в предпросмотре — из кэша, при экспорте — с ожиданием до 5 с; дубликаты по id отбрасываются. */
     private boolean collectTile(int px, int py, int dataZoom, boolean preview,
-            Set<String> seenPoly, List<OSMFeature> polygons,
-            Set<String> nodeSubtypes, Set<String> seenNode, List<OSMFeature> nodes) {
-        OSMVectorTile bt = preview
-                ? mVector.getFeatures(OSMDataTypes.PLACE_BOUNDARY, dataZoom, px, py)
-                : mVector.getFeaturesBlocking(OSMDataTypes.PLACE_BOUNDARY, dataZoom, px, py, 5_000);
+            Set<String> seenPoly, List<Feature> polygons,
+            Set<String> nodeSubtypes, Set<String> seenNode, List<Feature> nodes) {
+        VectorTile bt = preview
+                ? mVector.getFeatures(VectorDataTypes.PLACE_BOUNDARY, dataZoom, px, py)
+                : mVector.getFeaturesBlocking(VectorDataTypes.PLACE_BOUNDARY, dataZoom, px, py, 5_000);
         boolean pending = !bt.isLoaded();
         if (bt.getFeatures() != null) {
-            for (OSMFeature f : bt.getFeatures()) {
-                /* Дедуп по id между соседними/overzoom-тайлами. */
+            for (Feature f : bt.getFeatures()) {
                 if (f.getId() != null && !seenPoly.add(f.getId())) {
                     continue;
                 }
@@ -494,11 +475,11 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
             }
         }
         if (nodeSubtypes != null && !nodeSubtypes.isEmpty()) {
-            OSMVectorTile pt = preview
+            VectorTile pt = preview
                     ? mPlaces.getPlaces(dataZoom, px, py, nodeSubtypes)
                     : mPlaces.getPlacesBlocking(dataZoom, px, py, nodeSubtypes, 5_000);
             if (pt.getFeatures() != null) {
-                for (OSMFeature f : pt.getFeatures()) {
+                for (Feature f : pt.getFeatures()) {
                     if (f.getId() != null && !seenNode.add(f.getId())) {
                         continue;
                     }
@@ -509,11 +490,8 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         return pending;
     }
 
-    /*
-     * Радиус-фолбэк: строит круг-полигон вокруг ноды. Радиус в метрах зависит от
-     * типа НП; перевод метр→градус с поправкой долготы на cos(lat).
-     */
-    private static OSMFeature circleFeature(OSMFeature node) {
+    /* Круговой полигон вокруг точки пункта. */
+    private static Feature circleFeature(Feature node) {
         double lon = node.lon();
         double lat = node.lat();
         double rMeters = radiusMeters(node.getSubtype());
@@ -524,11 +502,11 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
             double a = 2.0 * Math.PI * i / CIRCLE_POINTS;
             ring[i] = new double[]{lon + lonR * Math.cos(a), lat + latR * Math.sin(a)};
         }
-        return new OSMFeature(node.getId(), node.getName(), node.getSubtype(),
-                OSMGeometryType.POLYGON, new double[][][]{ring});
+        return new Feature(node.getId(), node.getName(), node.getSubtype(),
+                GeometryType.POLYGON, new double[][][]{ring});
     }
 
-    /* Радиус круга-фолбэка по типу НП (метры). */
+    /* Радиус круга по типу пункта. */
     private static double radiusMeters(String subtype) {
         if (subtype == null) {
             return 300.0;
@@ -547,11 +525,12 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         }
     }
 
+    /* Ограничение индекса тайла. */
     private static int clamp(int v, int max) {
         return Math.max(0, Math.min(v, max));
     }
 
-    /* Минимальная дистанция от точки до контура (0, если точка внутри). */
+    /* Расстояние от позиции до полигона (0, если позиция внутри). */
     private static double polyDistance(double[][][] rings, double lon, double lat, double cosLat) {
         if (contains(rings, lon, lat)) {
             return 0.0;
@@ -571,7 +550,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         return min;
     }
 
-    /* Дистанция точка→отрезок в «выровненных» координатах (lon·cosLat). */
+    /* Расстояние от точки до отрезка с поправкой долготы на косинус широты. */
     private static double segDistance(double plon, double plat,
             double alon, double alat, double blon, double blat, double cosLat) {
         double px = plon * cosLat;
@@ -589,7 +568,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         return Math.sqrt(ex * ex + ey * ey);
     }
 
-    /* Точка-в-полигоне (ray casting) по всем кольцам. */
+    /* Проверка попадания точки в полигон (чётно-нечётное правило). */
     private static boolean contains(double[][][] rings, double lon, double lat) {
         boolean inside = false;
         for (double[][] ring : rings) {
@@ -612,7 +591,7 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
         return inside;
     }
 
-    /* lat/lon-кольца → экранный Path2D через GeoFigureContext.toScreen. */
+    /* Контур в экранных координатах через toScreen. */
     private static Path2D.Double buildPath(BoundaryContext ctx, double[][][] rings) {
         Path2D.Double path = new Path2D.Double();
         for (double[][] ring : rings) {
@@ -633,11 +612,12 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
+    /* Создание контекста по контексту индикатора. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         return new BoundaryContext((GeoMapIndicator.GeoMapContext) indCtx);
     }
 
-    /* Контекст со снимками всех свойств на момент создания. */
+    /* Контекст фигуры: значения свойств на кадре. */
     public class BoundaryContext extends GeoFigureContext {
 
         public final DisplayMode displayMode;
@@ -659,22 +639,22 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
 
         public BoundaryContext(GeoMapIndicator.GeoMapContext indCtx) {
             super(indCtx);
-            displayMode = mMode.createContext().value;
-            line = mLine.createContext();
-            fillColor = mFillColor.createContext().value;
-            showFill = mShowFill.createContext().value;
-            showHighlight = mShowHighlight.createContext().value;
-            highlightColor = mHighlightColor.createContext().value;
-            highlightTransparency = mHighlightTransparency.createContext().value;
+            displayMode = mMode.get(indCtx);
+            line = mLine.createContext(indCtx);
+            fillColor = mFillColor.get(indCtx);
+            showFill = mShowFill.get(indCtx);
+            showHighlight = mShowHighlight.get(indCtx);
+            highlightColor = mHighlightColor.get(indCtx);
+            highlightTransparency = mHighlightTransparency.get(indCtx);
 
-            cityShow = mCityShow.createContext().value;
-            cityZoom = mCityZoom.createContext().value;
-            townShow = mTownShow.createContext().value;
-            townZoom = mTownZoom.createContext().value;
-            villageShow = mVillageShow.createContext().value;
-            villageZoom = mVillageZoom.createContext().value;
-            hamletShow = mHamletShow.createContext().value;
-            hamletZoom = mHamletZoom.createContext().value;
+            cityShow = mCityShow.get(indCtx);
+            cityZoom = mCityZoom.get(indCtx);
+            townShow = mTownShow.get(indCtx);
+            townZoom = mTownZoom.get(indCtx);
+            villageShow = mVillageShow.get(indCtx);
+            villageZoom = mVillageZoom.get(indCtx);
+            hamletShow = mHamletShow.get(indCtx);
+            hamletZoom = mHamletZoom.get(indCtx);
         }
     }
 }
@@ -682,29 +662,27 @@ public class GeoPlaceBoundaryFigure extends Figure<GeoFigureContext> {
 
 ## Назначение
 
-`GeoPlaceBoundaryFigure` — figure для [`GeoMapIndicator`](RU-GeoMapIndicator), рисующая контуры (границы) населённых пунктов поверх карты по векторным OSM-данным. Контуры берутся из площадного слоя `PLACE_BOUNDARY`; для НП, представленных в OSM только точкой (нода `place`) без площадного полигона, контур синтезируется кругом радиуса, зависящего от типа НП. Поддерживает три режима: подсветка текущего НП, ближайший НП или все контуры в кадре.
+`GeoPlaceBoundaryFigure` показывает на карте границы населённых пунктов — административные полигоны городов, посёлков, сёл и деревень. Фигура может подсвечивать пункт, в котором сейчас находится позиция, ближайший к ней пункт либо рисовать все пункты в видимой области. Поддерживается только в [GeoMapIndicator](RU-GeoMapIndicator) и по умолчанию не добавляется.
 
 ## Как работает
 
-**Данные.** Два векторных источника: [`MapVectorProperty`][javadoc-MapVectorProperty] (слой `PLACE_BOUNDARY` — площадные контуры) и [`MapPlacesProperty`][javadoc-MapPlacesProperty] (ноды `place` по подтипам city/town/village/hamlet). Тайлы запрашиваются по `dataZoom = min(zoom, 12)` с overzoom выше; в режиме preview — неблокирующий `getFeatures`, при финальном рендере — `*Blocking` с таймаутом 5с. Каждый [`OSMFeature`][javadoc-OSMFeature] даёт `rings()` (lat/lon-кольца), `getSubtype()` (тип НП), `getName()`, `getId()`. Позиция (`posLat`/`posLon`) и `extraScale`/`tiltRad` читаются из [`GeoMapContext`](RU-GeoMapIndicator).
+**Данные.** Векторные данные приходят через `MapVectorProperty` (типа `place-boundary`, `VectorDataTypes.PLACE_BOUNDARY`) и `MapPlacesProperty` (точки пунктов). Тайлы данных — `VectorTile` с набором `Feature`: у каждого есть `id`, имя, подтип (`city`, `town`, `village`, `hamlet`) и геометрия (`rings()`). Данные есть только до зума 12, поэтому на более высоких зумах индекс тайла сдвигается (`z - 12`). Позиция берётся из `posLat` / `posLon` контекста индикатора (`GeoMapContext`); если данных нет, они равны `NaN`.
 
-**Настройки.** `EnumArrayProperty<DisplayMode>` (ACTIVE/NEAREST/ALL); [`LineProperty`][javadoc-LineProperty] контура (тёмно-оранжевый, 2px, 1..20); [`ColorProperty`][javadoc-ColorProperty] заливки + тогл `showFill`; подсветка текущего — тогл `showHighlight`, цвет, [`TransparencyProperty`][javadoc-TransparencyProperty] (дефолт 55); для каждого из четырёх типов НП — тогл «показывать» и спиннер «с какого зума» (city 8, town 10, village 12, hamlet 14). Все значения снимаются в `BoundaryContext` на момент рендера.
+**Настройки.** В JSON фигуры сохраняются 15 свойств: `mode`, `line`, `fillColor`, `showFill`, `showHighlight`, `highlightColor`, `transparency` и по паре `…Show` / `…Zoom` для `city`, `town`, `village`, `hamlet`. Режим `mode` — индекс `DisplayMode`: `0` активный, `1` ближайший, `2` все. Пункт рисуется, если его включатель включён и зум карты не ниже порога («с зума»). `MapVectorProperty` и `MapPlacesProperty` не сохраняются.
 
-**Рисование.** По zoom-порогам собирается набор `required` типов. Затем тайлы: ACTIVE — один тайл под позицией; NEAREST — кольцевой обход наружу до первого попадания (+ страховочное кольцо); ALL — все тайлы в видимом прямоугольнике. После сбора применяется радиус-фолбэк (см. ниже). Из полигонов выбирается `special` (текущий — по `contains`, ближайший — по `polyDistance`), остальные идут в `normal`. Контуры проецируются через [`GeoFigureContext.toScreen`](RU-GeoFigureContext) в `Path2D`; `normal` рисуются базовой линией (+ опциональная заливка), `special` — поверх, с подсветкой (заливка highlight-цветом + линия ×1.6) или обычной заливкой.
+**Рисование.** По режиму собирается список полигонов:
+
+- **Только активный** — один тайл под позицией; рисуется контур, внутри которого лежит позиция. Включатели типов и пороги зума на этот режим не влияют: пункт определяется только позицией.
+- **Ближайший** — тайлы вокруг позиции кольцами (до шести), после первого найденного пункта проверяется ещё одно кольцо; выбирается полигон с минимальным расстоянием до позиции среди разрешённых типов.
+- **Все полигоны** — все тайлы в радиусе видимой области; рисуются пункты разрешённых типов.
+
+Если у пункта в данных только точка, вместо контура рисуется круг радиусом 2000, 1000, 500 или 250 м (город, посёлок, село, деревня). Безымянные полигоны пропускаются. Обычные контуры рисуются линией `line` и, при `showFill`, заливкой `fillColor`. Особый (текущий или ближайший) контур рисуется поверх: с `showHighlight` — залитым цветом `highlightColor` с прозрачностью `transparency` и линией в 1,6 раза толще; без подсветки — как обычный, но с заливкой при `showFill`.
 
 ## Особенности и ограничения
 
-- **Радиус-фолбэк.** Для НП, у которого есть нода `place`, но нет площадного контура, синтезируется круг радиуса `R(type)` вокруг ноды (city 2000м, town 1000м, village 500м, hamlet 250м, иначе 300м). Активен только в режимах ACTIVE/NEAREST. Ноды, попавшие внутрь любой уже загруженной площади, пропускаются — у них уже есть настоящий контур.
-- **ACTIVE/NEAREST требуют позицию.** Без валидных `posLat`/`posLon` (NaN) фигура не рисует ничего. Режим ALL работает и без позиции (но подсветка текущего в нём невозможна).
-- **NEAREST — кольцевой поиск.** Тайлы обходятся квадратными кольцами Чебышёва от позиции наружу до `NEAREST_MAX_RADIUS = 6`; после первого попадания добавляется `NEAREST_SAFETY_RINGS = 1` кольцо, чтобы не «обрезать» соседа на стыке тайлов. В preview поиск прекращается, если тайлы ещё не докачаны.
-- **Overzoom.** Выше zoom 12 берутся те же тайлы 12-го уровня (`shift = z - dataZoom`), индексы тайлов сдвигаются битово — экономит загрузку при близком обзоре.
-- **Безымянные контуры пропускаются** (`getName()` пустой) — рисуются только именованные НП.
-- **Дедупликация по `getId()`** между соседними и overzoom-тайлами, чтобы один контур не рисовался дважды.
-- **Подсветка vs заливка.** `showHighlight` имеет приоритет над `showFill` для текущего контура: при включённой подсветке текущий заливается highlight-цветом, иначе — base-заливкой (если включён `showFill`).
-
-[javadoc-MapVectorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapVectorProperty.html
-[javadoc-MapPlacesProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/MapPlacesProperty.html
-[javadoc-OSMFeature]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/vector/OSMFeature.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-TransparencyProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TransparencyProperty.html
+- Пока позиция неизвестна (`NaN`), режимы «Только активный» и «Ближайший» ничего не рисуют; режим «Все полигоны» работает без позиции.
+- В режиме «Все полигоны» при выключенной подсветке и пустом наборе разрешённых типов рисовать нечего, и фигура сразу завершает работу.
+- В предпросмотре данные берутся из кэша без ожидания: контуры могут появляться с задержкой, при экспорте тайлы запрашиваются с ожиданием до 5 секунд.
+- Прозрачность подсветки применяется только к заливке подсветки; линия контура рисуется непрозрачной цветом `line`.
+- Фигура зависит от внешних векторных данных; без них она ничего не рисует и не сообщает об ошибке.
+- В режиме «Ближайший» при выключенных всех типах (или зуме ниже всех порогов) набор разрешённых типов пуст, и фигура рассматривает пункты любого типа.

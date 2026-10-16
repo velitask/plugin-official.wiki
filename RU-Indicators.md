@@ -1,84 +1,94 @@
 # Индикаторы
 
-[English](Indicators)
+[Вверх](RU-Developer) | [English](Indicators)
 
-Обзор всех индикаторов плагина plugin-official. Каждый имеет свою страницу в [`Code/`](RU-Code) с полным исходником и подробным разбором.
+Обзор всех 26 индикаторов плагина plugin-official. У каждого есть страница кода с полным исходником и разбором (оглавление — [Code](RU-Code)) и JSON-страница с форматом сохранения. Описание для пользователя — [RU-User](RU-User).
 
-## Тексты
-
-| Индикатор | Источник | Что показывает |
-|---|---|---|
-| [TimeTextIndicator](RU-TimeTextIndicator) | — | Текущее время плеера, прошедшее с начала проекта, оставшееся до конца. Настраиваемый формат через `DateTimeFormatter`-pattern, выбор timezone. |
-| [DistanceTextIndicator](RU-DistanceTextIndicator) | distance | Текущая пройденная дистанция и полная дистанция трека. Шаблон с переменными `currNum / currUnit / fullNum / fullUnit`. |
-| [SlopeTextIndicator](RU-SlopeTextIndicator) | slope (+ БД плагина) | Текущий тип уклона (подъём/спуск/равнина), процент уклона, длина сегмента, накопленные подъём/спуск трека. 14 переменных в шаблоне, скины `short` / `detailed`. |
-| [TemperatureTextIndicator](RU-TemperatureTextIndicator) | temperature | Текущая температура из temperature-сенсора. Шаблон с переменными `currNum / currUnit / celsius`, выбор Celsius/Fahrenheit/Kelvin через единицы измерения. |
-
-## Скорость
+## Медиа
 
 | Индикатор | Источник | Что показывает |
 |---|---|---|
-| [SpeedometerIndicator](RU-SpeedometerIndicator) | distance | Классический круглый спидометр со стрелкой и числовым значением. Шкалы 40 / 80 / 160 / 320 km/h. SVG-графика с настраиваемыми цветами. |
-| [SlopeSpeedIndicator](RU-SlopeSpeedIndicator) | slope + distance | Двухстрочный: сверху уклон со стрелкой и процентом, снизу скорость. Цвет уклона зависит от типа (подъём/спуск/равнина). |
+| [VideoIndicator](RU-VideoIndicator) | видео | Кадр видеоисточника на текущий момент окошком «картинка в картинке»: режимы вписывания, рамка со скруглением, звук с громкостью, адаптивный подбор источника внутри слайдера. |
+| [AudioIndicator](RU-AudioIndicator) | звук | Бегущая осциллограмма звукового файла с линией текущего момента; воспроизводит звук. |
+| [ImageIndicator](RU-ImageIndicator) | изображение | Статичное изображение: режимы вписывания, рамка со скруглением, адаптивный подбор источника. |
+| [SliderIndicator](RU-SliderIndicator) | видео и изображения проекта | Сам не рисует: раскладывает источники проекта в расписание слайдов и пауз и управляет временем, видимостью и громкостью вложенных «Видео» и «Картинки»; эффекты появления и ухода; карта времени проекта. |
 
-## Графики
+## Скорость и дистанция
 
 | Индикатор | Источник | Что показывает |
 |---|---|---|
-| [SpeedChartIndicator](RU-SpeedChartIndicator) | distance | График скорости вдоль дистанции — окно вокруг текущей позиции, заливка с цветовой интерполяцией (зелёный→красный по уровню скорости), пунктир средней, маркер «вы здесь». |
-| [SlopeChartIndicator](RU-SlopeChartIndicator) | slope (+ БД плагина) | Профиль высоты по дистанции с цветной заливкой по типу slope-групп (подъёмы — красноватые, спуски — зеленоватые). |
+| [SpeedometerIndicator](RU-SpeedometerIndicator) | дистанция | Круглый спидометр со стрелкой, хвостом и числом. Шкалы 40 / 80 / 160 / 320 км/ч, SVG-графика с настраиваемыми цветами. |
+| [DistanceTextIndicator](RU-DistanceTextIndicator) | дистанция | Пройденная и полная дистанция трека по шаблону текста в выбранных единицах. |
+| [SpeedTextIndicator](RU-SpeedTextIndicator) | скорость | Текущая скорость по шаблону текста в выбранных единицах. |
+
+## Уклон и графики
+
+| Индикатор | Источник | Что показывает |
+|---|---|---|
+| [SlopeChartIndicator](RU-SlopeChartIndicator) | уклон (+ БД плагина) | Профиль высоты по дистанции с заливкой по группам подъёмов, спусков и равнин и маркером позиции. |
+| [SpeedChartIndicator](RU-SpeedChartIndicator) | дистанция | График скорости в окне вокруг текущей позиции: заливка с переходом цвета по уровню скорости, линия средней скорости. |
+| [SlopeTextIndicator](RU-SlopeTextIndicator) | уклон (+ БД плагина) | Тип уклона, процент, длина и перепад высоты группы, накопленные подъём и спуск по шаблону текста. |
+| [SlopeSpeedIndicator](RU-SlopeSpeedIndicator) | уклон + дистанция | Две строки: уклон с процентом и цветом по типу, под ним скорость. |
+
+## Датчики
+
+| Индикатор | Источник | Что показывает |
+|---|---|---|
+| [TemperatureTextIndicator](RU-TemperatureTextIndicator) | температура | Текущая температура в выбранной шкале по шаблону текста. |
+| [HeartTextIndicator](RU-HeartTextIndicator) | пульс | Текущий пульс по шаблону текста. |
+| [PowerTextIndicator](RU-PowerTextIndicator) | мощность | Текущая мощность по шаблону текста. |
+| [LapTextIndicator](RU-LapTextIndicator) | круги | Номер текущего круга, общее число кругов и сколько осталось. |
+| [CadenceTextIndicator](RU-CadenceTextIndicator) | каденс | Текущий каденс по шаблону текста. |
+
+## Время и текст
+
+| Индикатор | Источник | Что показывает |
+|---|---|---|
+| [TimeTextIndicator](RU-TimeTextIndicator) | опорный источник (необязательно) | Текущее время в выбранном поясе и формате, прошедшее и оставшееся время — от опорного источника или от периода проекта. |
+| [SubtitlesIndicator](RU-SubtitlesIndicator) | субтитры | Текущая реплика субтитров: целиком, по словам, по символам или караоке; подсветка и подложка. |
+| [TextIndicator](RU-TextIndicator) | — | Произвольная статичная надпись. |
+| [FileExtensionIndicator](RU-FileExtensionIndicator) | файл-источник | Расширение файла крупно на весь слой — запасное превью для файлов неизвестного типа. |
 
 ## Геолокация
 
 | Индикатор | Источник | Что показывает |
 |---|---|---|
-| [GeoMapIndicator](RU-GeoMapIndicator) | geo + OSM-тайлы | OSM-карта с автозумом по треку или ручным zoom; поддерживает прозрачность тайлов и скрытие фона. На карте отрисовываются figures: `GeoTrackFigure` (трек) и `GeoPositionFigure` (точка позиции). |
-| [CompassIndicator](RU-CompassIndicator) | geo | Компас, поворачивающийся по bearing трека (направление движения, не магнитный север). SVG с настраиваемыми цветами. |
+| [LatLonTextIndicator](RU-LatLonTextIndicator) | геолокация | Широта и долгота: десятичные со знаком, с N/S/E/W или градусы-минуты-секунды. |
+| [GeoMapIndicator](RU-GeoMapIndicator) | геолокация + тайлы OSM | Карта вокруг текущей позиции или по всему треку, с 3D-наклоном и поворотом; поверх — фигуры: трек, маркер позиции, границы и надписи населённых пунктов. |
+| [CompassIndicator](RU-CompassIndicator) | геолокация | Роза компаса, повёрнутая по направлению движения (по GPS, не по магнитному северу). |
 
-## Видео
-
-| Индикатор | Источник | Что показывает |
-|---|---|---|
-| [VideoIndicator](RU-VideoIndicator) | video | Окно видеокадра выбранного источника на текущий момент времени. Настраиваемая рамка и скруглённые углы. Полезен для «картинка-в-картинке». |
-
-## Декор / фигуры
+## Фигуры
 
 | Индикатор | Источник | Что показывает |
 |---|---|---|
-| [LineIndicator](RU-LineIndicator) | — | Декоративная линия через слой: горизонтальная, вертикальная, диагональная (двух типов). Цвет, толщина, dash-pattern. |
-| [RectangleIndicator](RU-RectangleIndicator) | — | Прямоугольник с заливкой и опциональной рамкой; поддерживает скруглённые углы. Чаще как «задник» для текстов. |
-| [EllipseIndicator](RU-EllipseIndicator) | — | Овал, вписанный в прямоугольный слой. На квадратном слое — круг. Заливка + рамка. |
+| [RectangleIndicator](RU-RectangleIndicator) | — | Прямоугольник с заливкой и рамкой со скруглением — например, подложка под текст. |
+| [EllipseIndicator](RU-EllipseIndicator) | — | Эллипс, вписанный в слой (на квадратном слое — круг), с заливкой и обводкой. |
+| [LineIndicator](RU-LineIndicator) | — | Прямая линия через слой: горизонтальная, вертикальная или одна из двух диагоналей; цвет, толщина, пунктир. |
 
 ## Точка входа плагина
 
 | Класс | Что делает |
 |---|---|
-| [VelitaskPlagin](RU-VelitaskPlagin) | Точка входа `IPlagin`: регистрирует все 12 индикаторов, объявляет `getDbVersion()` = 1 (своя SQLite-БД для slope-аналитики), при импорте source со slope-сенсором вычисляет slope-группы (подъёмы/спуски/равнины) через `SlopeDetector` и сохраняет в свои таблицы `slope_groups` + `slope_atom_groups`. От этих групп зависят `SlopeText`, `SlopeChart`, `SlopeSpeed`. |
+| [VelitaskPlagin](RU-VelitaskPlagin) | Точка входа `IPlagin`: регистрирует все 26 индикаторов, объявляет свою БД (`getDbVersion()` = 1) и при импорте источника с датчиком уклона строит группы подъёмов, спусков и равнин через `SlopeDetector`. От этих групп зависят «Уклон Текст», «Высота График» и «Уклон и скорость». |
 
-## Internal helpers
+## Вспомогательные классы
 
-Вспомогательные классы из подпакетов `charts/`, `slope/`, `geo/`. Не показываются в picker'е индикаторов, но имеют свои страницы в `Code/`, потому что используются в render-логике основных индикаторов.
+Классы из подпакетов `geo/`, `slope/`, `charts/` и классы слайдера. В списке индикаторов приложения их нет, но у каждого есть страница кода — они используются основными индикаторами.
 
-| Класс | Использует | Что делает |
+| Класс | Пакет | Что делает |
 |---|---|---|
-| [MillimetersChart](RU-MillimetersChart) | `charts/` | Конвертер мм↔пиксели для chart-индикаторов (используется `SpeedChart`, `SlopeChart`). |
-| [SlopeDetector](RU-SlopeDetector) | `slope/` | Streaming-агрегатор slope-атомов в группы по типу уклона. Используется `VelitaskPlagin.onSourceImported`. |
-| [SlopeGroup](RU-SlopeGroup) | `slope/` | Mutable-аккумулятор одной slope-группы; умеет построить сводный `SlopeGroupAtom` для INSERT в БД. |
-| [SlopeGroupAtom](RU-SlopeGroupAtom) | `slope/` | DTO строки таблицы `slope_groups`. Маппится по reflection из `PluginDatabase`. |
-| [GeoFigureContext](RU-GeoFigureContext) | `geo/` | Базовый figure-context для всех geo-фигур; даёт `toScreenX/Y` для проекции lat/lon в пиксели. |
-| [GeoPositionFigure](RU-GeoPositionFigure) | `geo/` | Маркер «вы здесь» поверх `GeoMapIndicator`. |
-| [GeoTrackFigure](RU-GeoTrackFigure) | `geo/` | Полный трек как ломаная линия поверх `GeoMapIndicator`. |
-
-## Что внутри Code/
-
-В папке `Code/` лежат подробные страницы по каждому Java-классу плагина:
-- **Полный исходник** с inline `/* */` комментариями, объясняющими каждое поле и метод.
-- **Назначение** — что класс делает и для кого.
-- **Как работает** — три коротких параграфа: какие данные берёт → какие настройки учитывает → как рисует.
-- **Особенности и ограничения** — не-очевидные ловушки, которые из кода не видно.
-
-Production-исходник в `src/main/java/...` намеренно **чистый** (без JavaDoc и комментариев) — всё описание живёт здесь, в wiki.
-
-
-
-
-
+| [GeoFigureContext](RU-GeoFigureContext) | `geo/` | Общий контекст фигур карты: проекция широты и долготы в пиксели через преобразование карты (поворот, наклон). |
+| [GeoTrackFigure](RU-GeoTrackFigure) | `geo/` | Трек ломаной линией — целиком или только пройденная часть. |
+| [GeoPositionFigure](RU-GeoPositionFigure) | `geo/` | Маркер текущей позиции. |
+| [GeoPlaceBoundaryFigure](RU-GeoPlaceBoundaryFigure) | `geo/` | Границы населённых пунктов с подсветкой текущего. |
+| [GeoPlaceLabelsFigure](RU-GeoPlaceLabelsFigure) | `geo/` | Надписи населённых пунктов по типам и порогам масштаба. |
+| [SlopeDetector](RU-SlopeDetector) | `slope/` | Потоковая разбивка точек уклона на группы по типу. Используется `VelitaskPlagin.onSourceImported`. |
+| [SlopeGroup](RU-SlopeGroup) | `slope/` | Накопитель одной группы; строит итоговую строку для БД. |
+| [SlopeGroupAtom](RU-SlopeGroupAtom) | `slope/` | Строка таблицы `slope_groups` БД плагина. |
+| [MillimetersChart](RU-MillimetersChart) | `charts/` | Пересчёт миллиметров дистанции в пиксели для «Высота График» и «Скорость График». |
+| [SliderTimeMode](RU-SliderTimeMode) | слайдер | Режим времени слайдов. |
+| [SliderAppearanceIn](RU-SliderAppearanceIn) | слайдер | Эффекты появления. |
+| [SliderAppearanceOut](RU-SliderAppearanceOut) | слайдер | Эффекты ухода. |
+| [SliderSegmentKind](RU-SliderSegmentKind) | слайдер | Вид отрезка расписания: источник (слайд) или пустой отрезок (пауза). |
+| [SliderSegment](RU-SliderSegment) | слайдер | Отрезок расписания. |
+| [SliderTimelineMap](RU-SliderTimelineMap) | слайдер | Расписание слайдов и пауз и пересчёт времени. |

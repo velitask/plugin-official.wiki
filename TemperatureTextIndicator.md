@@ -1,14 +1,15 @@
 # TemperatureTextIndicator
 
-[Up](Code) | [Previous](SlopeTextIndicator) | [Next](SpeedometerIndicator) | [JSON](TemperatureTextIndicator-JSON) | [Русский](RU-TemperatureTextIndicator)
+[Up](Code) | [Previous](SlopeSpeedIndicator) | [Next](HeartTextIndicator) | [Русский](RU-TemperatureTextIndicator)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [TemperatureTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/TemperatureTextIndicator.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [TemperatureTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/TemperatureTextIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -31,34 +32,28 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Text temperature indicator: reads a temperature sensor value,
- * converts it to the selected temperature scale, and draws a string.
- */
+/* Text with the current temperature from a temperature sensor; the units of measurement are configurable. */
 public class TemperatureTextIndicator extends Indicator {
 
-    /* Stable indicator name for saved projects, templates, and localization. */
+    /* The stable indicator name: it is part of the layer identifier in the project and must not be changed. */
     public static final String NAME = "temperatureText";
 
-    /* Base localization key for title, description, tags, template, and skin. */
+    /* The prefix of this indicator's localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Temperature data source. The atom stores temperature in degrees Celsius. */
+    /* The data source: a temperature sensor (JSON key Temperature). */
     private final TemperatureAtomProperty mTemperature = new TemperatureAtomProperty();
 
-    /* Font and color of the final text string. */
+    /* The font and color of the text. */
     private final FontColorProperty mText = new FontColorProperty();
 
-    /* Text alignment inside the layer. */
+    /* The position of the text inside the layer (nine options, centered by default). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /*
-     * Unit selection only for temperature.
-     * Celsius/Fahrenheit/Kelvin conversion is done in the velitask.units library.
-     */
+    /* The temperature units: system, label format and scale. */
     private final MeasurementProperty mUnits = new MeasurementProperty(UnitKind.TEMPERATURE);
 
-    /* String template with currNum, currUnit, and celsius variables. */
+    /* The template of the resulting string with variables in curly braces. */
     private final TemperatureTextTemplateProperty mTemplate = new TemperatureTextTemplateProperty();
 
     @Override
@@ -66,6 +61,7 @@ public class TemperatureTextIndicator extends Indicator {
         return NAME;
     }
 
+    /* The title, description and tags are taken from the plugin localization. */
     @Override
     public String getTitle() {
         return localized(KEY + ".title");
@@ -81,9 +77,7 @@ public class TemperatureTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Initial layout: top-right, 100 px margin, 360 x 120 layer.
-     */
+    /* The default maket: top right, margins of 100 at the top and right, size 360×120. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
@@ -92,10 +86,7 @@ public class TemperatureTextIndicator extends Indicator {
         maket.setLayerSize(360d, 120d);
     }
 
-    /*
-     * Registers properties in UI order:
-     * source, font, alignment, units, template.
-     */
+    /* The property order sets the order of the settings and the order of the keys in JSON. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -107,18 +98,14 @@ public class TemperatureTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * In the property panel, alignment and units belong to appearance.
-     */
+    /* Text alignment and units are shown in the "Appearance" group. */
     @Override
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
         config.set(mUnits, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Compact skin changes only the template: no space between number and unit.
-     */
+    /* The only skin, "compact", changes just the text template. */
     @Override
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
@@ -128,65 +115,55 @@ public class TemperatureTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render reads the current temperature atom, formats it through
-     * MeasurementProperty.Context, and draws the final text string.
-     */
+    /* Draws one frame: reads the sensor data, builds the string from the template and draws it. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         TemperatureTextContext ctx = (TemperatureTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /*
-         * Player time is UTC, while sensor data is queried by raw-time.
-         * In preview, time is clamped to the selected sensor range.
-         */
-        long rawTime = mTemperature.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mTemperature.clampToSensorRange(rawTime);
-        }
-        TemperatureSensorAtom atom = mTemperature.queryAtom(rawTime);
+        /* The sensor sample at the current frame time; if there is no data, the frame stays empty. */
+        TemperatureSensorAtom atom = ctx.temperature.queryAtom();
         if (atom == null) {
             return;
         }
 
-        /*
-         * The atom interpolates temperature at rawTime.
-         * temperatureParts returns the value and label for the selected unit.
-         */
-        double celsius = atom.calcTemperature(rawTime);
+        /* The temperature in degrees Celsius, refined between neighboring samples by the frame time. */
+        double celsius = atom.calcTemperature(ctx.temperature.rawTime);
+        /* Conversion to the selected scale and the unit label according to the format. */
         UnitValue curr = ctx.units.temperatureParts(celsius);
 
-        /* The template assembles the final string from selected units and raw Celsius. */
+        /* Argument order: currNum, currUnit, celsius. */
         String text = ctx.template.makeText(
                 curr.value(), curr.unit(), celsius
         );
 
+        /* Text anti-aliasing. */
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* The font size is scaled together with the layer. */
         Font font = ctx.text.toFont(ctx.scale);
         g.setFont(font);
         g.setColor(ctx.text.color.value);
 
+        /* The text is placed inside the layer according to the selected alignment. */
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Nested template property.
-     * Variable order must match makeText argument order.
-     */
+    /* This indicator's text template: the default value, the list of variables and a skin. */
     static class TemperatureTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
         private static final String KEY_PROPERTY_TEMPLATE = KEY_PROPERTY + ".template";
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
+        /* The default template is taken from the localization. */
         @Override
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
+        /* The template variables: name, default format and explanation. The order must match the order of the makeText(...) arguments. */
         @Override
         protected Var[] defineVars() {
             return new Var[]{
@@ -196,57 +173,55 @@ public class TemperatureTextIndicator extends Indicator {
             };
         }
 
+        /* The skin changes only the template text; the variable formats stay the same. */
         public IndicatorSkinTransfer skinCompact() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".compact"));
         }
     }
 
-    /* Context fixes property snapshots for a specific frame. */
+    /* The values of all properties captured for one frame. */
     public class TemperatureTextContext extends IndicatorContext {
 
+        public final TemperatureAtomProperty.SensorContext temperature;
         public final FontColorProperty.FontColorContext text;
         public final TextAlignProperty.TextAlignContext textAlign;
         public final MeasurementProperty.Context units;
         public final TextTemplateProperty.TextTemplateContext template;
 
-        public TemperatureTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            text = mText.createContext();
-            textAlign = mTextAlign.createContext();
-            units = mUnits.createContext();
-            template = mTemplate.createContext();
+        public TemperatureTextContext(FrameContext frame) {
+            super(frame);
+            temperature = mTemperature.createContext(frame);
+            text = mText.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            units = mUnits.createContext(frame);
+            template = mTemplate.createContext(frame);
         }
     }
 
+    /* Creates the frame context for the indicator. */
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new TemperatureTextContext(player, canvas);
+    public IndicatorContext createContext(FrameContext frame) {
+        return new TemperatureTextContext(frame);
     }
 }
 ```
 
 ## Purpose
 
-`TemperatureTextIndicator` is a text indicator for current temperature. It reads the value from the selected temperature sensor, converts it to the selected measurement scale, and outputs a string through an editable template. The main use case is showing GPX/telemetry temperature as a simple text overlay.
+`TemperatureTextIndicator` is a text indicator of the current temperature. The value is taken from the temperature sensor of the selected source, converted to the selected scale (Celsius, Fahrenheit, Kelvin) and inserted into a configurable template. There is a "Compact" skin with no space between the number and the unit.
 
 ## How it works
 
-**Data.** Through [`TemperatureAtomProperty`][javadoc-TemperatureAtomProperty], the indicator reads the current [`TemperatureSensorAtom`][javadoc-TemperatureSensorAtom]. Player time is converted to the selected source raw-time through the sensor property; in preview it is also clamped to the sensor range. The value comes from `atom.calcTemperature(rawTime)`, so interpolation is used inside the atom window.
+**Data.** `ctx.temperature` is available in the frame context through `TemperatureAtomProperty`. `queryAtom()` returns the `TemperatureSensorAtom` for the frame time (`rawTime`; in preview mode the time is limited to the sensor range). The temperature is taken as `atom.calcTemperature(ctx.temperature.rawTime)` — a linear refinement between the current sample and the next one, in degrees Celsius. If there is no sample (`atom == null`), `render` draws nothing.
 
-**Settings.** Five properties: temperature sensor, font+color ([`FontColorProperty`][javadoc-FontColorProperty]), alignment ([`TextAlignProperty`][javadoc-TextAlignProperty]), measurement units ([`MeasurementProperty`][javadoc-MeasurementProperty] for `UnitKind.TEMPERATURE`), and template ([`TextTemplateProperty`][javadoc-TextTemplateProperty]). Units and labels come from `velitask.units`: Celsius, Fahrenheit, or Kelvin.
+**Settings.** Five properties: `TemperatureAtomProperty` (the sensor), `FontColorProperty` (font and color), `TextAlignProperty` (alignment, `CENTER` by default), `MeasurementProperty(UnitKind.TEMPERATURE)` (the system, format and temperature scale) and the internal `TemperatureTextTemplateProperty` (the template). `configureDisplay` places the alignment and the units in the `PropertyGroup.APPEARANCE` group. The only skin, `compact`, sets the template `{currNum}{currUnit}`.
 
-**Drawing.** Celsius temperature is passed to `MeasurementProperty.Context.temperatureParts(celsius)`, which returns `UnitValue`: numeric value in the selected scale and localized unit label. Then `TextTemplateProperty` assembles the string, and `TextAlignProperty.drawText` draws it inside the layer with antialiasing enabled.
+**Drawing.** The layer's `Graphics2D`, the font (the size is multiplied by `ctx.scale`) and the color are taken from the context. The string is built through `ctx.template.makeText(curr.value(), curr.unit(), celsius)`, anti-aliasing is turned on, and `ctx.textAlign.drawText(...)` draws the text into the `ctx.width × ctx.height` rectangle.
 
-## Features and limitations
+## Particulars and limitations
 
-- If no temperature sensor is selected or there is no atom at the current time, the indicator draws nothing.
-- `0.0 C` is a valid temperature value and is not treated as missing data.
-- Skin `compact` changes only the template: `{currNum}{currUnit}` instead of `{currNum} {currUnit}`.
-- The template receives both the converted value (`currNum/currUnit`) and the original Celsius value (`celsius`) for special labels.
-
-[javadoc-TemperatureAtomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TemperatureAtomProperty.html
-[javadoc-TemperatureSensorAtom]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/data/TemperatureSensorAtom.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-[javadoc-MeasurementProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/measurement/MeasurementProperty.html
+- No sensor data — the layer is empty (even the unit label is not drawn).
+- The `%.1f` variable format is applied to a `double`; an integer format (`%d`) for `{currNum}` and `{celsius}` leads to an empty substitution: the formatting error is not thrown outward, and the variable is replaced with an empty string.
+- The number of variables in `defineVars()` must match the number of `makeText(...)` arguments (three here), otherwise an exception is thrown.
+- The template and context classes are nested: the template is a `static class`, the context is a `public class`.
+- With the "From global settings" measurement system, the scale is taken from the general unit settings, not from the temperature property.

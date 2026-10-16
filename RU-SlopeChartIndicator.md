@@ -1,6 +1,6 @@
 # SlopeChartIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-SpeedChartIndicator) | [Следующий](RU-GeoMapIndicator) | [English](SlopeChartIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-DistanceTextIndicator) | [Следующий](RU-SpeedChartIndicator) | [English](SlopeChartIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -11,6 +11,7 @@ package com.velitask.plugin.official;
 
 import com.velitask.plugin.official.charts.MillimetersChart;
 import com.velitask.plugin.official.slope.SlopeGroupAtom;
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -19,6 +20,7 @@ import com.velitask.sdk.db.DataCacheRule;
 import com.velitask.sdk.db.DataParams;
 import com.velitask.sdk.db.PluginDatabase;
 import com.velitask.sdk.db.SensorDataManager;
+import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.DisplayHint;
 import com.velitask.sdk.properties.GeoZoomProperty;
@@ -39,32 +41,61 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 
-/*
- * График уклона по дистанции: профиль высоты вдоль трека плюс цветовая
- * заливка по типу slope-группы (зелёный = спуск, красный = подъём,
- * белёсый = равнина) с прозрачностью 30/255. Текущая позиция — кольцо в центре.
- */
+/* Индикатор «Высота График»: профиль высоты вокруг текущей позиции, цветная заливка участков и маркер. */
 public class SlopeChartIndicator extends Indicator {
 
+    /* Стабильное имя индикатора в JSON слоя. Менять без миграции нельзя. */
     public static final String NAME = "slopeChart";
 
+    /* Префикс ключей локализации: Plugin.Indicator.slopeChart. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Прозрачность фоновой заливки групп — 30/255 ≈ 12%. Едва заметно. */
-    private static final int SLOPE_GROUP_COLOR_ALPHA = 30;
-
-    /* Полупрозрачные цвета для типов slope-групп. Захардкожены, не настраиваются. */
-    private static final Color FILL_DOWN = setAlpha(Color.GREEN, SLOPE_GROUP_COLOR_ALPHA);
-    private static final Color FILL_UP = setAlpha(Color.RED, SLOPE_GROUP_COLOR_ALPHA);
-    private static final Color FILL_PLAIN = setAlpha(Color.WHITE, SLOPE_GROUP_COLOR_ALPHA + 10);
-
-    /* Минимальная дистанция в пикселях между двумя соседними точками графика. */
+    /* Минимальный шаг по X (в пикселях) между точками линии: более близкие атомы сливаются в один отрезок. */
     private static final int MIN_PX_BETWEEN_POINTS = 5;
 
+    /* Цвет заливки равнинных участков (JSON "fillPlain"), по умолчанию белый. Его альфа заменяется на «Прозрачность заливки». */
+    private final ColorProperty mFillPlain = new ColorProperty(
+            Color.WHITE, "fillPlain", localized(KEY + ".fillPlain.title"));
+
+    /* Цвет заливки подъёмов (JSON "fillUp"), по умолчанию красный. */
+    private final ColorProperty mFillUp = new ColorProperty(
+            Color.RED, "fillUp", localized(KEY + ".fillUp.title"));
+
+    /* Цвет заливки спусков (JSON "fillDown"), по умолчанию зелёный. */
+    private final ColorProperty mFillDown = new ColorProperty(
+            Color.GREEN, "fillDown", localized(KEY + ".fillDown.title"));
+
+    /*
+     * Альфа-канал заливки (JSON "fillTransparency"): 0..255, по умолчанию 30.
+     * В скины не входит (setSkinnable(false)).
+     */
+    private final IntegerProperty mFillTransparency = new IntegerProperty() {
+        {
+            setRange(0, 255);
+            setSkinnable(false);
+        }
+
+        @Override
+        public String getName() {
+            return "fillTransparency";
+        }
+
+        @Override
+        public Integer getDefault() {
+            return 30;
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".fillTransparency.title");
+        }
+    };
+
+    /* Датчик уклона (JSON "Slope"): источник и сенсор выбираются в проекте. */
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
 
     {
-        /* Manager для одиночного запроса по времени. */
+        /* Менеджер "slope": атом уклона, окно которого содержит заданное время. */
         mSlope.addManager(
                 new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
                         .table(SlopeAtomProperty.TABLE_NAME)
@@ -72,7 +103,10 @@ public class SlopeChartIndicator extends Indicator {
                         .build()
         );
 
-        /* Range-query для построения графика — окно по дистанции, без кеша. */
+        /*
+         * Запрос "slopeRange": атомы, пересекающие диапазон дистанций [minDistance, maxDistance),
+         * в порядке времени. Без кэша.
+         */
         mSlope.query("slopeRange")
                 .where("(distance + distanceDelta) >= {minDistance} "
                         + "AND distance < {maxDistance}")
@@ -82,31 +116,60 @@ public class SlopeChartIndicator extends Indicator {
                 .buildList();
     }
 
-    /* Геозум — масштаб X (mm/px через MillimetersChart). */
+    /* Горизонтальный масштаб (JSON "geoZoom"): уровень карты 8..19, по умолчанию 14. Задаёт, сколько миллиметров трека в пикселе. */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
-    /* Множитель Y-масштаба высоты, 1..50. По умолчанию 10 — рельеф наглядный. */
+    /*
+     * Вертикальное преувеличение высот (JSON "EleChartScale"): 1..50, по умолчанию 10.
+     * В скины не входит.
+     */
     private final IntegerProperty mEleChartScale = new IntegerProperty() {
         {
             setRange(1, 50);
             setSkinnable(false);
         }
 
-        @Override public String getName() { return "EleChartScale"; }
-        @Override public Integer getDefault() { return 10; }
-        @Override public String getTitle() { return localized(KEY + ".eleChartScale.title"); }
+        @Override
+        public String getName() {
+            return "EleChartScale";
+        }
+
+        @Override
+        public Integer getDefault() {
+            return 10;
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".eleChartScale.title");
+        }
     };
 
-    /* Стиль линии графика (цвет, толщина). */
+    /* Линия профиля (JSON "line"): используются цвет и толщина; тип линии и паттерн штриха в рисовании не участвуют. */
     private final LineProperty mLine = new LineProperty();
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: верх-слева, отступы 300/100, размер 600x300. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: слой 600x300 у левого верхнего угла, отступы сверху 300 и справа 100. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -115,19 +178,30 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств совпадает с порядком в панели настроек и в JSON. */
     public IProperty[] defineProperties() {
-        return new IProperty[]{mSlope, mGeoZoom, mEleChartScale, mLine};
+        return new IProperty[]{
+            mSlope,
+            mGeoZoom, mEleChartScale,
+            mLine,
+            mFillPlain, mFillUp, mFillDown, mFillTransparency
+        };
     }
 
     @Override
+    /* Все настройки внешнего вида в группе «Внешний вид»; масштаб высоты и прозрачность - ползунками. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mGeoZoom, PropertyGroup.APPEARANCE);
         config.set(mEleChartScale, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
         config.set(mLine, PropertyGroup.APPEARANCE);
+        config.set(mFillPlain, PropertyGroup.APPEARANCE);
+        config.set(mFillUp, PropertyGroup.APPEARANCE);
+        config.set(mFillDown, PropertyGroup.APPEARANCE);
+        config.set(mFillTransparency, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
     }
 
-    /* Один скин "bold": белая толстая линия (10px) — для контраста на тёмном видео. */
     @Override
+    /* Скин "bold" («Жирная»): белая линия толщиной 10. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("bold", localized(KEY + ".skin.bold"))
@@ -137,28 +211,21 @@ public class SlopeChartIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: считает окно по distance/elevation вокруг текущей позиции,
-     * рисует три слоя — group fills, линия высоты, маркер.
-     */
     @Override
+    /* Рисование одного кадра: окно графика, запрос данных, заливка, линия, маркер. */
     public void render(IndicatorContext indicatorContext) {
         SlopeChartContext ctx = (SlopeChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        long rawTime = mSlope.convertToRawTime(ctx.player.time);
-        if (ctx.player.isPreview) {
-            rawTime = mSlope.clampToSensorRange(rawTime);
-        }
-        SlopeSensorAtom currAtom = mSlope.queryAtom("slope", rawTime);
+        /* Атом уклона на текущий момент. Нет данных - ничего не рисуем. */
+        SlopeSensorAtom currAtom = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
         if (currAtom == null) {
             return;
         }
 
         /*
-         * MillimetersChart центрируется на текущей позиции (distance, elevation).
-         * Y-масштаб = eleChartScale (1..50), X-масштаб = 1 (через geoZoom внутри).
-         * LAT_EQUATOR — упрощение, см. SpeedChartIndicator.
+         * Окно графика: центр - дистанция и высота текущей точки, масштаб X - по geoZoom, Y - по EleChartScale.
+         * Широта передаётся, но в расчёте не участвует (см. MillimetersChart).
          */
         MillimetersChart chart = new MillimetersChart(
                 ctx.width, ctx.height,
@@ -167,43 +234,41 @@ public class SlopeChartIndicator extends Indicator {
                 1, ctx.eleChartScale.value
         );
 
+        /* Запас в 50 пикселей с каждой стороны окна, чтобы линия не обрывалась на краях. */
         long margin = chart.getMmPerPixel() * 50;
         long minDist = chart.getMinMmX() - margin;
         long maxDist = chart.getMaxMmX() + margin;
 
-        /* Range-query даёт slope-атомы в окне. */
+        /* Параметры запроса: сенсор и границы диапазона дистанций. */
         DataParams rangeParams = DataParams
-                .of("sensorId", mSlope.getSensorId())
+                .of("sensorId", ctx.slope.sensorId)
                 .set("minDistance", minDist)
                 .set("maxDistance", maxDist);
 
-        List<SlopeSensorAtom> atoms = mSlope.queryList("slopeRange", rangeParams);
-        /*
-         * Slope-группы из БД плагина (slope_groups) для подкраски фона.
-         * Если группы ещё не посчитаны (плагин только что установлен) —
-         * пустой список, заливка не рисуется, линия — рисуется.
-         */
-        List<SlopeGroupAtom> groups = queryGroups(ctx.db, mSlope.getSensorId(), minDist, maxDist);
+        /* Атомы уклона в окне и группы уклона из БД плагина (таблица считается при импорте источника). */
+        List<SlopeSensorAtom> atoms = ctx.slope.queryList("slopeRange", rangeParams);
+        List<SlopeGroupAtom> groups = queryGroups(ctx.db, ctx.slope.sensorId, minDist, maxDist);
 
+        /* Нет атомов в окне - рисовать нечего. */
         if (atoms == null || atoms.isEmpty()) {
             return;
         }
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* Заливка под профилем рисуется, только если для сенсора посчитаны группы. */
         if (groups != null && !groups.isEmpty()) {
-            renderGroupFills(g, chart, groups, atoms);
+            renderGroupFills(g, chart, groups, atoms, ctx);
         }
 
+        /* Линия профиля высоты. */
         renderLine(g, chart, atoms, ctx);
 
+        /* Маркер текущей позиции. */
         renderMarker(g, chart, currAtom, ctx);
     }
 
-    /*
-     * Загрузка slope-групп, пересекающих окно [minDistance, maxDistance].
-     * Если db == null (плагин без БД) — возвращаем пустой список.
-     */
+    /* Группы уклона сенсора, пересекающие диапазон дистанций, по возрастанию дистанции. Без БД - пустой список. */
     private static List<SlopeGroupAtom> queryGroups(PluginDatabase db,
             long sensorId, long minDistance, long maxDistance) {
         if (db == null) {
@@ -221,58 +286,71 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     /*
-     * Полупрозрачная заливка для каждой slope-группы — полигон от текущей высоты
-     * атомов до низа слоя. Цвет по типу группы (FILL_DOWN/UP/PLAIN).
-     * Атомы фильтруются по принадлежности к группе через distance-диапазон.
+     * Заливка: для каждой группы строится многоугольник от низа графика по точкам профиля группы;
+     * цвет зависит от типа уклона.
      */
     private void renderGroupFills(Graphics2D g, MillimetersChart chart,
             List<SlopeGroupAtom> groups,
-            List<SlopeSensorAtom> atoms) {
+            List<SlopeSensorAtom> atoms,
+            SlopeChartContext ctx) {
+        /* Один альфа-канал на все три цвета заливки. */
+        int alpha = ctx.fillTransparency.value;
+        Color fillDown = setAlpha(ctx.fillDown.value, alpha);
+        Color fillUp = setAlpha(ctx.fillUp.value, alpha);
+        Color fillPlain = setAlpha(ctx.fillPlain.value, alpha);
+
         for (SlopeGroupAtom groupAtom : groups) {
             long groupEndDistance = groupAtom.distance + groupAtom.distanceDelta;
-            /* Skip групп левее окна и break при выходе за правую границу. */
-            if (groupEndDistance < chart.getMinMmX()) continue;
-            if (groupAtom.distance > chart.getMaxMmX()) break;
+            /* Группа целиком левее окна - пропустить; правее - выйти (группы отсортированы по дистанции). */
+            if (groupEndDistance < chart.getMinMmX()) {
+                continue;
+            }
+            if (groupAtom.distance > chart.getMaxMmX()) {
+                break;
+            }
 
+            /* Начало многоугольника: нижняя и верхняя точки на левом краю группы. */
             Polygon polygon = new Polygon();
 
             int x1 = chart.convertMmToPxX(groupAtom.distance);
 
-            /* Низ-слева полигона + первая точка профиля группы. */
             polygon.addPoint(x1, chart.getHeight());
             polygon.addPoint(x1, chart.convertMmToPxY(groupAtom.elevation));
 
-            /* Точки профиля внутри группы. */
+            /* Добавляем конец каждого атома группы; точки с тем же X пропускаем. */
             SlopeSensorAtom item = null;
             for (SlopeSensorAtom point : atoms) {
                 if (point.distance < groupAtom.distance || point.distance >= groupEndDistance) {
                     continue;
                 }
                 int x2 = chart.convertMmToPxX(point.getNextDistance());
-                if (x2 == x1) continue;
+                if (x2 == x1) {
+                    continue;
+                }
                 x1 = x2;
                 item = point;
                 polygon.addPoint(x2, chart.convertMmToPxY(point.getNextElevation()));
             }
-            if (item == null) continue;
-            /* Замыкание полигона через низ. */
+            if (item == null) {
+                continue;
+            }
             polygon.addPoint(x1, chart.getHeight());
 
-            /* Цвет по типу: <0=DOWN, >0=UP, =0=PLAIN. */
+            /* Спуск, подъём или равнина. */
             Color fill;
             if (groupAtom.slopeType < 0) {
-                fill = FILL_DOWN;
+                fill = fillDown;
             } else if (groupAtom.slopeType > 0) {
-                fill = FILL_UP;
+                fill = fillUp;
             } else {
-                fill = FILL_PLAIN;
+                fill = fillPlain;
             }
             g.setColor(fill);
             g.fillPolygon(polygon);
         }
     }
 
-    /* Линия профиля высоты с group-логикой по MIN_PX_BETWEEN_POINTS. */
+    /* Линия: подряд идущие атомы ближе 5 пикселей по X объединяются в один отрезок. */
     private void renderLine(Graphics2D g, MillimetersChart chart,
             List<SlopeSensorAtom> atoms, SlopeChartContext ctx) {
         float depth = (float) (ctx.line.thickness * ctx.scale);
@@ -306,7 +384,7 @@ public class SlopeChartIndicator extends Indicator {
         }
     }
 
-    /* Маркер текущей позиции — кольцо (как в SpeedChart, тот же приём с AlphaComposite.Clear). */
+    /* Маркер - кольцо: внешний круг цветом линии, внутренний вырезается в прозрачность. Радиусы зависят от толщины линии. */
     private void renderMarker(Graphics2D g, MillimetersChart chart,
             SlopeSensorAtom atom, SlopeChartContext ctx) {
         float depth = (float) (ctx.line.thickness * ctx.scale);
@@ -324,60 +402,93 @@ public class SlopeChartIndicator extends Indicator {
         g.setComposite(AlphaComposite.SrcOver);
     }
 
+    /* Цвет с заданным альфа-каналом (ограничивается 0..255). */
     private static Color setAlpha(Color c, int alpha) {
         alpha = Math.max(0, Math.min(255, alpha));
         return new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha);
     }
 
+    /* Значения свойств на текущий кадр. Создаётся в createContext(frame). */
     public class SlopeChartContext extends IndicatorContext {
 
+        public final SlopeAtomProperty.SensorContext slope;
         public final IntegerProperty.IntegerContext geoZoom;
         public final IntegerProperty.IntegerContext eleChartScale;
         public final LineProperty.LineContext line;
+        public final ColorProperty.ColorContext fillPlain;
+        public final ColorProperty.ColorContext fillUp;
+        public final ColorProperty.ColorContext fillDown;
+        public final IntegerProperty.IntegerContext fillTransparency;
 
-        public SlopeChartContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            geoZoom = mGeoZoom.createContext();
-            eleChartScale = mEleChartScale.createContext();
-            line = mLine.createContext();
+        public SlopeChartContext(FrameContext frame) {
+            super(frame);
+            slope = mSlope.createContext(frame);
+            geoZoom = mGeoZoom.createContext(frame);
+            eleChartScale = mEleChartScale.createContext(frame);
+            line = mLine.createContext(frame);
+            fillPlain = mFillPlain.createContext(frame);
+            fillUp = mFillUp.createContext(frame);
+            fillDown = mFillDown.createContext(frame);
+            fillTransparency = mFillTransparency.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new SlopeChartContext(player, canvas);
+    /* Фабрика контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new SlopeChartContext(frame);
     }
 }
 ```
 
+Формат сохранения индикатора описан на странице [SlopeChartIndicator JSON](RU-SlopeChartIndicator-JSON). Руководство для пользователя: [Высота График](RU-User-SlopeChartIndicator).
+
 ## Назначение
 
-`SlopeChartIndicator` — график высоты по дистанции (профиль рельефа) с цветным фоном по типу slope-групп. Подъёмы — красноватые, спуски — зеленоватые, равнины — белёсые (полупрозрачные, alpha ≈ 30/255 — едва заметные). Сверху рисуется линия профиля, в центре — кольцо текущей позиции. Окно вокруг текущей дистанции, масштаб X через geoZoom, масштаб Y через eleChartScale (множитель 1..50).
+`SlopeChartIndicator` (имя в JSON `slopeChart`, название в интерфейсе «Высота График») рисует профиль высоты трека вокруг текущей позиции: линию высоты, цветную заливку под ней (отдельный цвет для подъёмов, спусков и равнинных участков) и кольцевой маркер текущей точки. Маркер всегда стоит в центре слоя, а график «едет» мимо него по мере воспроизведения.
 
 ## Как работает
 
-**Данные.** Два manager'а у [`SlopeAtomProperty`][javadoc-SlopeAtomProperty]: `"slope"` для одиночного атома (текущая позиция) и `"slopeRange"` для range-query по окну `[minDistance, maxDistance]` (без кеша). Дополнительно — прямой SQL в [`PluginDatabase`][javadoc-PluginDatabase] плагина (`slope_groups`) для slope-групп, заполняемых [`VelitaskPlagin.onSourceImported`](RU-VelitaskPlagin). Если групп нет — заливка пропускается, линия профиля рисуется.
+### Данные
 
-**Настройки.** Четыре свойства: источник slope, [`GeoZoomProperty`][javadoc-GeoZoomProperty] (масштаб X через [`MillimetersChart`](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/charts/MillimetersChart.java)), [`IntegerProperty`][javadoc-IntegerProperty] `eleChartScale` (множитель Y-высоты, 1..50, рендерится как [`SLIDER`][javadoc-DisplayHint]), [`LineProperty`][javadoc-LineProperty] (стиль линии профиля). Цвета фоновой заливки групп **захардкожены** (зелёный/красный/белый) — не настраиваются пользователем.
+- Единственный датчик — `SlopeAtomProperty` (JSON-ключ `Slope`, в интерфейсе «Уклон»). Он читает проектную таблицу `sensors_slope_data`, а атом — `SlopeSensorAtom`: накопленные `distance` и `elevation` в миллиметрах и приращения `distanceDelta` / `elevationDelta` на окно атома.
+- Текущий атом запрашивается менеджером `slope` (`byTime`) на сырое время кадра: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. Менеджер возвращает атом, интерполированный на момент кадра. Идентификатор сенсора берётся из `ctx.slope.sensorId`.
+- Атомы окна запрашиваются менеджером `slopeRange`: все атомы, пересекающие диапазон дистанций `[minDistance, maxDistance)` (условие `(distance + distanceDelta) >= {minDistance} AND distance < {maxDistance}`), в порядке `timeRaw`. Кэш отключён (`DataCacheRule.none()`), так как диапазон меняется каждый кадр.
+- Группы уклона читаются прямым SQL-запросом через `ctx.db` из таблицы плагина `slope_groups` (см. [SlopeGroupAtom](RU-SlopeGroupAtom)). Таблицу заполняет `VelitaskPlagin.onSourceImported` при импорте источника с сенсором уклона. Если `db` равен `null` или групп нет, заливка пропускается, линия и маркер рисуются.
+- Единицы: все расстояния и высоты хранятся в миллиметрах; преобразования единиц в этом индикаторе нет, масштаб задают настройки.
 
-**Рисование.** Три слоя: (1) **заливка групп** — полигон от профиля до низа слоя, цвет по `slopeType` (`<0`=DOWN/зелёный, `>0`=UP/красный, `=0`=PLAIN/белый); (2) **линия профиля** — `BasicStroke` SQUARE, group-логика по `MIN_PX_BETWEEN_POINTS=5`; (3) **маркер позиции** — кольцо в центре через `AlphaComposite.Clear` (тот же приём что в [`SpeedChartIndicator`](RU-SpeedChartIndicator)).
+### Настройки
+
+| JSON-ключ | Тип SDK | По умолчанию | Диапазон | Роль |
+|---|---|---|---|---|
+| `Slope` | `SlopeAtomProperty` | не выбран | — | Источник и сенсор уклона. |
+| `geoZoom` | `GeoZoomProperty` | 14 | 8..19 | Горизонтальный масштаб: сколько миллиметров дистанции приходится на пиксель. |
+| `EleChartScale` | `IntegerProperty` | 10 | 1..50 | Вертикальное преувеличение высот относительно горизонтального масштаба. |
+| `line` | `LineProperty` | белая, толщина 1, сплошная | толщина 0..50 | Линия профиля и маркер; используются только цвет и толщина. |
+| `fillPlain` | `ColorProperty` | белый | 0..255 по каналам | Заливка равнинных участков. |
+| `fillUp` | `ColorProperty` | красный | 0..255 по каналам | Заливка подъёмов. |
+| `fillDown` | `ColorProperty` | зелёный | 0..255 по каналам | Заливка спусков. |
+| `fillTransparency` | `IntegerProperty` | 30 | 0..255 | Альфа-канал всех трёх заливок. |
+
+`geoZoom`, `EleChartScale`, `fillTransparency` объявлены нескиннируемыми. Скин `bold` («Жирная») меняет только цвет линии (белый) и её толщину (10).
+
+### Рисование
+
+1. Атом текущего момента не найден — кадр остаётся пустым.
+2. Строится `MillimetersChart` шириной и высотой слоя с центром в точке (`distance`, `elevation`) текущего атома, масштабом X по `geoZoom` и масштабом Y по `EleChartScale`.
+3. Диапазон запроса — окно графика плюс запас `50 * mmPerPixel` с каждой стороны.
+4. Если атомов в окне нет — выход.
+5. Заливка групп (если они есть): для каждой группы, пересекающей окно, строится многоугольник от низа слоя вверх до высоты начала группы, далее по концам атомов группы (точки с одинаковым X пропускаются) и обратно вниз. Цвет выбирается по `slopeType` группы: спуск — `fillDown`, подъём — `fillUp`, иначе — `fillPlain`; альфа-канал любого из цветов заменяется значением `fillTransparency`.
+6. Линия: атомы обходятся по порядку; следующая точка берётся с первого атома, конец которого отстоит от начала отрезка больше чем на 5 пикселей по X, так что мелкие атомы сливаются. Перо — `BasicStroke` толщиной `thickness * scale`, окончание `CAP_SQUARE`, соединение `JOIN_ROUND`.
+7. Маркер: внешний круг диаметром `6 * толщина` цветом линии, затем внутренний круг диаметром `4 * толщина` вырезается режимом `AlphaComposite.Clear` — получается кольцо с прозрачной серединой.
 
 ## Особенности и ограничения
 
-- **Цвета заливки групп зашиты в код** — `FILL_DOWN`, `FILL_UP`, `FILL_PLAIN` со стандартной прозрачностью 30/255. Если нужно сделать пользовательскими — добавлять `ColorProperty` для каждого.
-- **`MIN_PX_BETWEEN_POINTS = 5`** (vs 2 в `SpeedChart`) — на slope-данных значения меняются медленнее, можно агрегировать сильнее.
-- **Без БД плагина** (`ctx.db == null`) — заливка не рисуется, профиль работает. Это важно для случаев, когда плагин подгружен, но `onSourceImported` ещё не отработал.
-- **Без атома (`null`)** — индикатор полностью пустой, без placeholder.
-- **`eleChartScale = 10` по умолчанию** — высота визуально превышена в 10×, чтобы рельеф был наглядным. Для реального масштаба ставится 1.
-
-[javadoc-SlopeAtomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/SlopeAtomProperty.html
-[javadoc-PluginDatabase]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/db/PluginDatabase.html
-[javadoc-GeoZoomProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/GeoZoomProperty.html
-[javadoc-IntegerProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/IntegerProperty.html
-[javadoc-DisplayHint]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/DisplayHint.html
-[javadoc-LineProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/LineProperty.html
-
-
-
-
-
+- **Широта не учитывается.** В `MillimetersChart` передаётся `GeoUtils.LAT_EQUATOR`, и сам класс широту в расчёте не использует (см. [MillimetersChart](RU-MillimetersChart)), поэтому масштаб не зависит от места на Земле.
+- **Масштаб по вертикали.** Размер одного пикселя по высоте равен `mmPerPixel / EleChartScale`. На уровне 14 один пиксель по горизонтали — около 9,55 м дистанции, а по вертикали при значении 10 — около 0,95 м высоты.
+- **Тип и паттерн линии не работают.** `LineProperty` показывает в интерфейсе тип линии и паттерн штриха, но перо создаётся без штриха: линия всегда сплошная.
+- **Альфа заливки.** Альфа-канал, заданный в самих цветах `fillPlain`, `fillUp`, `fillDown`, игнорируется: везде применяется `fillTransparency`.
+- **Нулевая толщина.** При толщине 0 диаметры маркера обнуляются и он не виден.
+- **Зависимость от групп.** Без строк в `slope_groups` (например, источник импортирован до появления плагина или у него нет сенсора уклона) заливки нет.
+- **Прозрачное отверстие маркера.** Вырез делается в самом слое, поэтому отверстие прозрачно даже поверх заливки.
+- **Фиксированный размер.** Окно графика всегда равно размеру слоя в пикселях; охват по дистанции зависит от размера слоя и `geoZoom`.

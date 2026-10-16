@@ -1,101 +1,101 @@
 # SlopeGroupAtom
 
-[Up](Code) | [Previous](SlopeGroup) | [Next](GeoFigureContext) | [Русский](RU-SlopeGroupAtom)
+[Up](Code) | [Previous](SlopeGroup) | [Next](MillimetersChart) | [Русский](RU-SlopeGroupAtom)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [SlopeGroupAtom.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeGroupAtom.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [SlopeGroupAtom.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeGroupAtom.java): the production code stays clean and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.slope;
 
 /*
- * Plain row DTO for the slope_groups table in the plugin DB. Mapped by reflection
- * from PluginDatabase queries — field name = column name. All fields are public —
- * for direct initialization in SlopeGroup.buildAtom() and from SQL.
+ * A row of the slope_groups table. The fields are public: the plugin reads them from the DB
+ * by column name (SELECT *).
  */
 public class SlopeGroupAtom {
 
-    /* DB id (slope_groups.id). On insert = 0; filled after getting the generated id. */
+    /* Primary key of the row. */
     public long id;
-
-    /* Sensor the group belongs to (slope_groups.sensor_id). */
+    /* The slope sensor the group belongs to. */
     public long sensor_id;
 
-    /* Group sequence number in the track (0,1,2,... in timeRaw order). */
+    /* Sequence number of the group within the sensor. */
     public int measureIndex;
-
-    /* Raw start-of-group timestamp in the DB domain (without profile shift). */
     public long timeRaw;
-
-    /* Group duration in milliseconds. */
     public long duration;
 
-    /* Group start distance (mm from track start). */
+    /* Distance at the start of the group and its length (mm). */
     public long distance;
-
-    /* Group distance delta: distance + distanceDelta = group end. */
     public long distanceDelta;
 
-    /* Group start elevation (mm). */
+    /* Elevation at the start of the group and its change over the group (mm). */
     public int elevation;
-
-    /* Group elevation delta: elevation + elevationDelta = group end. */
     public int elevationDelta;
 
-    /* Accumulated ascent inside the group (always >= 0, in mm). */
+    /* Elevation gain and elevation loss (negative) inside the group. */
     public int eleUp;
-
-    /* Accumulated descent inside the group (always <= 0, in mm). */
     public int eleDown;
 
-    /* Group type: -1 = down, 0 = plain, 1 = up. */
+    /* Slope type (-1 downhill, 0 flat, 1 uphill) and the percent multiplied by 100. */
     public int slopeType;
-
-    /*
-     * Average slope percentage for the group, scaled ×100.
-     * 10000 = 100%, 1500 = 15%.
-     */
     public int slopePercent;
 }
 ```
 
 ## Purpose
 
-`SlopeGroupAtom` is a DTO (data transfer object) for one row of the `slope_groups` table in the plugin DB. It is used in two directions: creation through [`SlopeGroup.buildAtom()`](SlopeGroup) and saving to the DB through [`VelitaskPlagin.onSourceImported`](VelitaskPlagin); reading through direct SQL in [`SlopeChartIndicator`](SlopeChartIndicator) and [`SlopeTextIndicator`](SlopeTextIndicator) (reflection mapping by field name).
+`SlopeGroupAtom` is the row object of the `slope_groups` table in the plugin database. The result of `SlopeGroup.buildAtom` is written to the table, and the indicators read the rows back with a `SELECT *` query, mapping column names to public fields.
 
 ## How it works
 
-**Structure.** Plain Java object without logic — all fields are `public`, without getters/setters. Field names **exactly match** column names in the table:
+The table schema from `src/main/resources/sql/setup/create.sql`:
 
 ```sql
-CREATE TABLE slope_groups (
+CREATE TABLE IF NOT EXISTS ${table:slope_groups} (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sensor_id INTEGER NOT NULL,
-    measureIndex INTEGER,
-    timeRaw INTEGER,
-    duration INTEGER,
-    distance INTEGER,
-    distanceDelta INTEGER,
-    elevation INTEGER,
-    elevationDelta INTEGER,
-    eleUp INTEGER,
-    eleDown INTEGER,
-    slopeType INTEGER,
-    slopePercent INTEGER
-)
+
+    measureIndex INTEGER NOT NULL,
+    timeRaw INTEGER NOT NULL,
+    duration INTEGER NOT NULL,
+
+    distance INTEGER NOT NULL,
+    distanceDelta INTEGER NOT NULL,
+
+    elevation INTEGER NOT NULL,
+    elevationDelta INTEGER NOT NULL,
+
+    eleUp INTEGER NOT NULL,
+    eleDown INTEGER NOT NULL,
+
+    slopeType INTEGER NOT NULL,
+    slopePercent INTEGER NOT NULL
+);
+
+CREATE INDEX idx_slope_groups_sensor ON ${table:slope_groups} (sensor_id);
+CREATE INDEX idx_slope_groups_distance ON ${table:slope_groups} (distance);
 ```
 
-**Mapping.** [`PluginDatabase.queryList(sql, SlopeGroupAtom.class, params)`](https://github.com/velitask/velitask-sdk) uses reflection: for each column in the result, it looks for a public field with the same name and assigns the value.
+| Field | Column | Meaning |
+|---|---|---|
+| `id` | `id` | Primary key, auto-increment. |
+| `sensor_id` | `sensor_id` | The slope sensor the group belongs to. |
+| `measureIndex` | `measureIndex` | Sequence number of the group within the sensor (from zero). |
+| `timeRaw`, `duration` | same | Start of the group in source time and its duration. |
+| `distance`, `distanceDelta` | same | Distance at the start of the group and its length, mm. |
+| `elevation`, `elevationDelta` | same | Elevation at the start of the group and its change over the group, mm. |
+| `eleUp`, `eleDown` | same | Sums of positive and negative elevation changes; `eleDown` is negative. |
+| `slopeType` | `slopeType` | `-1` downhill, `0` flat, `1` uphill. |
+| `slopePercent` | `slopePercent` | Slope percent multiplied by 100. |
+
+Next to it, the same schema has a link table `slope_atom_groups (atom_id PRIMARY KEY, group_id NOT NULL)` with the index `idx_slope_atom_groups_group`: it links the rows of `sensors_slope_data.data_id` to a group, but it is not reflected in this class.
+
+The tables are filled in `VelitaskPlagin.onSourceImported`: first the old groups of the sensor are deleted, then the new ones are inserted. The table is read by [SlopeTextIndicator](SlopeTextIndicator) and [SlopeChartIndicator](SlopeChartIndicator).
 
 ## Features and limitations
 
-- **Field names are sensitive** — they must match SELECT aliases / column names. Changing a field name = breaking change for SQL.
-- **`sensor_id` uses snake_case** — not `sensorId`, to match the column name. The only place with snake_case in the plugin; intentional.
-- **`int` vs `long`** — `distance/duration/timeRaw` are `long` (large values, up to 2.1×10⁹ mm ≈ 2100 km safely), `elevation/eleUp/eleDown` are `int` (elevations in mm, up to 2.1×10⁶ m is enough forever).
-- **`slopePercent` scaled ×100** — for int storage with the required precision. See also [`SlopeGroup.buildAtom()`](SlopeGroup) Features.
-- **`eleDown` is stored negative** — indicators use `Math.abs()` for display.
-
-
-
-
+- The class is a plain container without logic; the fields must stay public and match the column names, otherwise the mapping during `SELECT *` will not fill them.
+- The field name `sensor_id` deliberately has an underscore, as in the column.
+- The Java types (`long`, `int`) are narrower than the 64-bit SQLite `INTEGER`: elevations and percents must fit into `int`.
+- The indexes on `sensor_id` and `distance` are needed by the indicator queries (lookup by sensor and distance range).

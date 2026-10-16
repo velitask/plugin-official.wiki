@@ -1,10 +1,10 @@
 # VelitaskPlagin
 
-[Up](Code) | [Next](TimeTextIndicator) | [Русский](RU-VelitaskPlagin)
+[Up](Code) | [Next](VideoIndicator) | [Русский](RU-VelitaskPlagin)
 
-## Full source code with brief explanations
+## Full source with short explanations
 
-Below is the full source code of the class in documentation form. Comments inside the block explain the purpose of class parts, but they are not stored in the working file [VelitaskPlagin.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/VelitaskPlagin.java): production code stays clean, and explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [VelitaskPlagin.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/VelitaskPlagin.java): the production code stays clean and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
@@ -23,58 +23,69 @@ import java.util.ArrayList;
 import java.util.List;
 
 /*
- * Entry point of the plugin-official plugin: registers built-in indicators
- * and computes slope groups when importing a source with a slope sensor.
+ * The entry point of the plugin-official plugin: registers the 26 built-in indicators
+ * and, when a source is imported, computes slope groups for the plugin DB.
  */
 public class VelitaskPlagin implements IPlagin {
 
     /*
-     * Stable plugin UID — identifies it in saved projects,
-     * runtime registry, DB metadata, and localization keys. Do not change.
+     * The stable plugin UID: the plugin is identified by it in projects, the registry,
+     * DB metadata and localization keys. It must not be changed.
      */
     @Override
     public String getUID() {
         return "com.velitask.plagin.official";
     }
 
-    /* Plugin version for UI and logs; updated manually in build.gradle. */
+    /* The plugin version for the log and the plugins panel; it has nothing to do with the DB schema version. */
     @Override
     public String getVersion() {
-        return "1.0.0";
+        return "1.0.2";
     }
 
     /*
-     * Plugin DB schema version = 1. Runtime SDK executes sql/setup/create.sql
-     * on first install and sql/setup/upgrade-N.sql on bump to N.
+     * The plugin DB schema version. A new database runs only create.sql (a snapshot of this
+     * version); an existing one catches up through the chain upgrade-(old+1)..getDbVersion().
      */
     @Override
     public int getDbVersion() {
         return 1;
     }
 
-    /*
-     * Additional locales besides the UI locale — guarantee that the Russian bundle
-     * is loaded even if the UI is launched with the English locale.
-     */
+    /* An additional locale: the Russian bundle is loaded even with the English interface. */
     @Override
     public String[] defineAdditionLocales() {
         return new String[]{"ru"};
     }
 
     /*
-     * All 12 built-in plugin indicators in picker display order.
-     * Each indicator has its own page in Code/.
+     * All 26 indicators in the order they appear in the picker: media, slider, sensor
+     * data, charts, text, map and compass, then shapes.
      */
     @Override
     public IIndicator[] defineIndicators() {
         return new IIndicator[]{
             new VideoIndicator(),
+            new AudioIndicator(),
+            new ImageIndicator(),
+            new SliderIndicator(),
             new SpeedometerIndicator(),
             new DistanceTextIndicator(),
             new SlopeChartIndicator(),
+            new SpeedChartIndicator(),
             new SlopeTextIndicator(),
+            new SlopeSpeedIndicator(),
             new TemperatureTextIndicator(),
+            new HeartTextIndicator(),
+            new PowerTextIndicator(),
+            new LapTextIndicator(),
+            new SpeedTextIndicator(),
+            new CadenceTextIndicator(),
             new TimeTextIndicator(),
+            new SubtitlesIndicator(),
+            new TextIndicator(),
+            new FileExtensionIndicator(),
+            new LatLonTextIndicator(),
             new GeoMapIndicator(),
             new CompassIndicator(),
             new RectangleIndicator(),
@@ -84,24 +95,23 @@ public class VelitaskPlagin implements IPlagin {
     }
 
     /*
-     * Called by the SDK once for each imported source — single-threaded.
-     * If the source has a slope sensor, slope groups are computed
-     * (ascents / descents / flats) and saved to plugin tables
-     * slope_groups + slope_atom_groups.
+     * The hook after a source import. If the source has a slope sensor, it builds
+     * slope groups (uphill / downhill / flat) and saves them to the plugin tables.
      */
     @Override
     public void onSourceImported(IFileSource source, PluginDatabase db) {
         if (source == null || db == null) {
             return;
         }
+        /* Without a slope sensor the analytics is not needed. */
         ISensor slopeSensor = source.getSensorList().getBySensorType(SensorType.SLOPE);
         if (slopeSensor == null) {
             return;
         }
 
         /*
-         * Idempotency: repeated import of the same source cleans old groups
-         * and mapping for this sensor_id before building new ones.
+         * Idempotence: before recomputing, delete the old groups and links
+         * of this sensor_id.
          */
         db.execute(
                 "DELETE FROM ${table:slope_atom_groups}"
@@ -116,9 +126,8 @@ public class VelitaskPlagin implements IPlagin {
         );
 
         /*
-         * All slope atoms of this sensor, ordered by timeRaw.
-         * Manual SQL — custom fields are needed (slopeType, slopePercent), which are not
-         * in the standard SDK wrappers for the slope sensor.
+         * All slope atoms of the sensor in ascending timeRaw order. Direct SQL is needed:
+         * the slopeType and slopePercent fields are not available through the standard SDK wrappers.
          */
         List<SlopeSensorAtom> atoms = db.queryList(
                 "SELECT data_id AS id, measureIndex AS \"index\","
@@ -137,20 +146,15 @@ public class VelitaskPlagin implements IPlagin {
             return;
         }
 
-        /*
-         * SlopeDetector aggregates the atom series into groups according to
-         * slope classification rules (ascent / descent / flat).
-         */
+        /* SlopeDetector joins the sequence of atoms into groups by slope type. */
         SlopeDetector detector = new SlopeDetector();
         for (SlopeSensorAtom a : atoms) {
             detector.add(a);
         }
 
         /*
-         * For each group:
-         *  1. build summary SlopeGroupAtom through group.buildAtom();
-         *  2. INSERT into slope_groups, read generated group_id;
-         *  3. collect mapping atom_id → group_id for batch insert.
+         * For each group: a summary SlopeGroupAtom record -> INSERT into slope_groups
+         * -> read the group id -> accumulate atom_id / group_id pairs.
          */
         List<SlopeGroup> groups = detector.getGroups();
         int measureIndex = 0;
@@ -182,10 +186,7 @@ public class VelitaskPlagin implements IPlagin {
             }
         }
 
-        /*
-         * One INSERT for all atom→group links at once — on large tracks
-         * with thousands of atoms this is several times faster than row-by-row INSERT.
-         */
+        /* All atom -> group links in a single batchInsert: on long tracks it is faster than inserting row by row. */
         if (!atomGroupRows.isEmpty()) {
             db.batchInsert(
                     "INSERT INTO ${table:slope_atom_groups} (atom_id, group_id) VALUES (?, ?)",
@@ -199,27 +200,31 @@ public class VelitaskPlagin implements IPlagin {
 
 ## Purpose
 
-`VelitaskPlagin` is the entry point of the plugin-official plugin. It implements the [`IPlagin`][javadoc-IPlagin] contract: fixes the uid and version, guarantees loading of the Russian localization bundle, registers 12 built-in plugin indicators, and when importing each source with a slope sensor, computes slope groups (ascents/descents/flats) for the plugin's own DB.
+`VelitaskPlagin` is the entry point of the plugin-official plugin. It implements the `IPlagin` contract: it sets the UID and version, declares the Russian locale, registers 26 built-in indicators, and, when a source with a slope sensor is imported, computes slope groups (uphills, downhills, flats) for the plugin's own DB.
+
+Each registered indicator has its own pages: the code walkthrough is in the [Code](Code) table of contents, and the description and settings are in the [Indicators](Indicators) overview.
 
 ## How it works
 
-**Registration and identification.** Returns stable uid `com.velitask.plagin.official` (used in all saved projects and DB metadata; must not be changed), version (manually from `build.gradle`), an array of 12 [`IIndicator`][javadoc-IIndicator] in picker display order, and `defineAdditionLocales()` with list `"ru"` — so the Russian bundle is loaded even with the English UI locale.
+**Registration and identification.** `getUID()` returns the stable identifier `com.velitask.plagin.official`: it is written in saved projects, the plugin registry, DB metadata and localization keys, so it must not be changed. `getVersion()` returns `1.0.2`; this is a string for the log and the plugins panel, and it is not related to the DB schema version. `defineIndicators()` is called once when the plugin is loaded and returns 26 indicators; the array order is kept in the picker list.
 
-**Own plugin DB.** `getDbVersion()` = 1 — runtime SDK executes [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/com/velitask/plugin/official/sql/setup/create.sql) on first plugin install into a project; on version bump it runs the corresponding `upgrade-N.sql`. Plugin tables: `slope_groups` (ascent/descent aggregates by `sensor_id`), `slope_atom_groups` (mapping `atom_id` ↔ `group_id`).
+**Localization.** `defineAdditionLocales()` returns `"ru"`: the Russian strings are loaded regardless of the interface language. The string files live in the `localization/` folder of the plugin resources, the application finds them by this path, and no separate manifest attribute is needed (more in [Resources](Resources)).
 
-**Slope analytics on import.** Hook `onSourceImported(source, db)` is called by the SDK single-threaded for each imported source. If the source has a slope sensor: cleans old groups for this `sensor_id` (idempotency), reads all slope atoms from `sensors_slope_data` directly with SQL (custom fields `slopeType`, `slopePercent` are needed), passes them through [`SlopeDetector`](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/slope/SlopeDetector.java), builds a summary `SlopeGroupAtom` for each group, and writes atom→group mapping with one `batchInsert`.
+**Plugin DB.** `getDbVersion()` returns `1`. The method `getMinSupportedDbVersion()` is not overridden, and the default value `1` applies (all stored versions are supported). The file [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql) is a full snapshot of the schema of the current version. If the project has no stored version for the plugin, only `create.sql` runs and the version is recorded as `getDbVersion()`. If an older version is stored, `upgrade-(old+1)` … `upgrade-getDbVersion()` run in order, each step in its own transaction; there are no such files right now. A released `upgrade-N.sql` is not edited: any schema change gets a new number. If the database could not be brought to the required version, the plugin is disconnected from the project, the project opens without it, an entry goes to the application log, and the attempt is repeated the next time the project is opened. The plugin tables are `slope_groups` (section aggregates by `sensor_id`) and `slope_atom_groups` (the link `atom_id` — `group_id`).
+
+**Slope analytics on import.** The hook `onSourceImported(source, db)` is called after each source import. If there is no slope sensor, the method returns immediately. Otherwise it:
+
+1. deletes the previous groups and links of this `sensor_id` (a repeated import gives the same result);
+2. reads the slope atoms from `sensors_slope_data` with direct SQL, because the `slopeType` and `slopePercent` fields are needed;
+3. passes the atoms through the [`SlopeDetector`](SlopeDetector), which assembles them into groups;
+4. for each group, builds a summary record [`SlopeGroupAtom`](SlopeGroupAtom) (the `buildAtom` method of the class [`SlopeGroup`](SlopeGroup)), inserts it into `slope_groups` and reads the assigned `id`;
+5. writes the atom — group links into `slope_atom_groups` with a single `batchInsert`.
 
 ## Features and limitations
 
-- **Idempotent by `sensor_id`** — repeated import of the same source overwrites slope groups. This is correct: the classification algorithm is deterministic.
-- If there is no slope sensor in the source, `onSourceImported` is a no-op (returns immediately).
-- `batchInsert` for atom→group is critical — on tracks with thousands of atoms, row-by-row INSERT is too slow.
-- SQL uses placeholder `${table:slope_groups}` — runtime substitutes a plugin-prefixed table name to avoid collisions with other plugins.
-- `SlopeDetector`, `SlopeGroup`, `SlopeGroupAtom` are internal helpers; they have separate `Code/` pages, and group usage is described in [SlopeChartIndicator](SlopeChartIndicator).
-
-[javadoc-IPlagin]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IPlagin.html
-[javadoc-IIndicator]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IIndicator.html
-
-
-
-
+- The processing is idempotent per `sensor_id`: the classification algorithm is deterministic, so a repeated import of the same source overwrites the groups with the same result.
+- If the source has no slope sensor or no atoms, `onSourceImported` does nothing.
+- The hook runs synchronously, with no progress report; on long tracks the insert time is noticeable.
+- `batchInsert` for the atom — group links matters: row-by-row `INSERT` on thousands of atoms is much slower.
+- The SQL uses the substitution `${table:slope_groups}`: the runtime replaces it with the table name carrying the plugin prefix, which rules out collisions with other plugins.
+- The helper classes `SlopeDetector`, `SlopeGroup` and `SlopeGroupAtom` have their own pages: [SlopeDetector](SlopeDetector), [SlopeGroup](SlopeGroup), [SlopeGroupAtom](SlopeGroupAtom). How the indicators use the groups is described in [SlopeChartIndicator](SlopeChartIndicator), [SlopeTextIndicator](SlopeTextIndicator) and [SlopeSpeedIndicator](SlopeSpeedIndicator).

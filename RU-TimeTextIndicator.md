@@ -1,6 +1,6 @@
 # TimeTextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-VelitaskPlagin) | [Следующий](RU-DistanceTextIndicator) | [English](TimeTextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-CadenceTextIndicator) | [Следующий](RU-SubtitlesIndicator) | [English](TimeTextIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,6 +9,7 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
@@ -16,11 +17,14 @@ import com.velitask.sdk.IndicatorSkinTransfer;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.FontColorProperty;
 import com.velitask.sdk.properties.IProperty;
+import com.velitask.sdk.properties.LongestDurationStrategy;
 import com.velitask.sdk.properties.PropertyGroup;
+import com.velitask.sdk.properties.SourceProperty;
 import com.velitask.sdk.properties.StringProperty;
 import com.velitask.sdk.properties.TextAlignProperty;
 import com.velitask.sdk.properties.TextTemplateProperty;
 import com.velitask.sdk.properties.TimeZoneProperty;
+import com.velitask.units.duration.Duration;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -34,44 +38,61 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Текстовый индикатор времени: показывает текущее время плеера в выбранной зоне,
- * плюс прошедшее с начала проекта и оставшееся до конца. Формат настраивается
- * DateTimeFormatter-паттерном; шаблон комбинирует переменные.
- */
 public class TimeTextIndicator extends Indicator {
 
-    /* Стабильное техническое имя индикатора. */
+    /* Имя индикатора; полное имя слоя в JSON: com.velitask.plagin.official.timeText. */
     public static final String NAME = "timeText";
 
-    /* Базовый ключ локализации для этого индикатора. */
+    /* Префикс ключей локализации индикатора. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Шрифт + цвет основного текста. */
+    /* Опорный источник: по его началу и концу считаются {passed} и {left}. */
+    /* Принимает только источники с положительной длительностью. */
+    private final SourceProperty mReferenceSource = new SourceProperty(
+            null,
+            src -> src != null && src.getDuration() > 0L
+    ) {
+        @Override
+        public String getName() {
+            return "referenceSource";
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".referenceSource.title");
+        }
+    };
+
+    /* Шрифт и цвет текста. */
     private final FontColorProperty mFont = new FontColorProperty();
 
-    /* Выравнивание готовой строки внутри слоя. */
+    /* Выравнивание текста внутри слоя (по умолчанию по центру). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
-    /* Часовой пояс отображения; UTC из плеера → выбранная пользователем зона. */
+    /* Часовой пояс для {curr}; по умолчанию системный. */
     private final TimeZoneProperty mTimeZone = new TimeZoneProperty();
 
-    /* Pattern для текущего времени, например "yyyy-MM-dd HH:mm:ss". */
+    /* Формат даты и времени для {curr} (шаблон DateTimeFormatter). */
     private final StringProperty mTimeFormat = new StringProperty(
             localized(KEY + ".timeFormat.default"),
             "timeFormat",
             localized(KEY + ".timeFormat.title")
     );
 
-    /* Pattern для длительности (passed/left), например "HH:mm:ss". */
+    /* Формат длительности для {passed} и {left} (токены d, H, m, s). */
     private final StringProperty mDurationFormat = new StringProperty(
             localized(KEY + ".durationFormat.default"),
             "durationFormat",
             localized(KEY + ".durationFormat.title")
     );
 
-    /* Шаблон строки: переменные curr / tzid / passed / left. */
+    /* Шаблон текста с переменными curr, tzid, passed, left. */
     private final TimeTextTemplateProperty mTemplate = new TimeTextTemplateProperty();
+
+    /* Если пользователь не выбрал источник, опорным становится источник с наибольшей длительностью. */
+    public TimeTextIndicator() {
+        mReferenceSource.setStrategy(new LongestDurationStrategy());
+    }
 
     private TextTemplateProperty getTemplate() {
         return mTemplate;
@@ -97,11 +118,8 @@ public class TimeTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /*
-     * Стартовый макет: индикатор появляется сверху-слева, отступ справа 300 / снизу 100,
-     * базовый размер 600 x 300.
-     */
     @Override
+    /* Макет по умолчанию: слева сверху, слой 600 x 300. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -110,19 +128,18 @@ public class TimeTextIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств определяет порядок в панели и в JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
+            mReferenceSource,
             mFont, mTextAlign,
             mTimeZone, mTimeFormat, mDurationFormat,
             getTemplate()
         };
     }
 
-    /*
-     * Группировка свойств в UI: выравнивание, зона и оба формата идут в APPEARANCE.
-     * Шрифт+цвет и шаблон используют свои стандартные группы.
-     */
     @Override
+    /* Четыре свойства выводятся в группе «Внешний вид». */
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
         config.set(mTimeZone, PropertyGroup.APPEARANCE);
@@ -130,12 +147,8 @@ public class TimeTextIndicator extends Indicator {
         config.set(mDurationFormat, PropertyGroup.APPEARANCE);
     }
 
-    /*
-     * Два встроенных скина:
-     *   compact — короткий шаблон без подписей;
-     *   withZone — расширенный, добавляет название часового пояса.
-     */
     @Override
+    /* Оба скина меняют только шаблон текста. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("compact", localized(KEY + ".skin.compact"))
@@ -147,42 +160,45 @@ public class TimeTextIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: вычисляет текущее время, прошедшее, оставшееся; форматирует через
-     * DateTimeFormatter; собирает строку через template; рисует с antialiasing.
-     */
     @Override
+    /* Отрисовка одного кадра. */
     public void render(IndicatorContext indicatorContext) {
         TimeTextContext ctx = (TimeTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Время плеера и границы периода — все в UTC миллисекундах. */
         long time = ctx.player.time;
-        long passed = time - ctx.player.period.start;
-        long left = ctx.player.period.end - time;
+        long periodStart;
+        long periodEnd;
+        /* Опорный источник выбран и имеет длительность: период берётся из него, иначе из периода проекта. */
+        if (ctx.refSource.sourceId != 0L && ctx.refSource.duration > 0L) {
+            periodStart = ctx.refSource.startTime;
+            periodEnd = ctx.refSource.endTime;
+        } else {
+            periodStart = ctx.player.period.start;
+            periodEnd = ctx.player.period.end;
+        }
+        /* passed — от начала периода, left — до его конца. */
+        long passed = time - periodStart;
+        long left = periodEnd - time;
 
-        /*
-         * Часовой пояс из настроек + парсеры обоих pattern.
-         * parseFormatter молча падает на fallback при невалидном вводе.
-         */
         ZoneId zone = ctx.timeZone.zoneId;
+        /* Неверный формат времени заменяется запасным. */
         DateTimeFormatter timeFmt = parseFormatter(ctx.timeFormat.value, "yyyy-MM-dd HH:mm:ss");
-        DateTimeFormatter durFmt = parseFormatter(ctx.durationFormat.value, "HH:mm:ss");
 
-        /* Форматируем три значения и человекочитаемое имя зоны. */
         String currStr = timeFmt.format(
                 LocalDateTime.ofInstant(Instant.ofEpochMilli(time), zone)
         );
+        /* Полное название зоны на языке системы. */
         String tzidStr = zone.getDisplayName(TextStyle.FULL, Locale.getDefault());
-        String passedStr = formatDuration(passed, durFmt);
-        String leftStr = formatDuration(left, durFmt);
+        /* Длительности форматирует Duration.format: отрицательные значения считаются нулём. */
+        String passedStr = Duration.format(passed, ctx.durationFormat.value);
+        String leftStr = Duration.format(left, ctx.durationFormat.value);
 
-        /* Шаблон собирает финальную строку из четырёх переменных. */
+        /* Порядок значений соответствует порядку переменных в defineVars(). */
         String text = ctx.template.makeText(currStr, tzidStr, passedStr, leftStr);
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        /* Шрифт со scale, цвет из FontColorContext, отрисовка через TextAlign. */
         Font font = ctx.text.toFont(ctx.scale);
         g.setFont(font);
         g.setColor(ctx.text.color.value);
@@ -190,19 +206,7 @@ public class TimeTextIndicator extends Indicator {
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /*
-     * Длительность форматируется как UTC-LocalDateTime от 0:
-     * pattern "HH:mm:ss" даёт "00:01:23" для 83000 ms.
-     * Math.max(0, ...) защищает от отрицательных значений.
-     */
-    private static String formatDuration(long durationMs, DateTimeFormatter fmt) {
-        LocalDateTime dt = LocalDateTime.ofInstant(
-                Instant.ofEpochMilli(Math.max(0, durationMs)),
-                ZoneId.of("UTC"));
-        return fmt.format(dt);
-    }
-
-    /* Безопасный парсер pattern: при IllegalArgumentException возвращает fallback. */
+    /* Разбор формата с запасным вариантом при ошибке. */
     private static DateTimeFormatter parseFormatter(String pattern, String fallback) {
         try {
             return DateTimeFormatter.ofPattern(pattern);
@@ -211,10 +215,7 @@ public class TimeTextIndicator extends Indicator {
         }
     }
 
-    /*
-     * Шаблон с переменными curr / tzid / passed / left.
-     * Два skin'а: compact (минимум полей), withZone (с названием зоны).
-     */
+    /* Свойство «Шаблон текста» с четырьмя переменными. */
     static class TimeTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
@@ -222,11 +223,13 @@ public class TimeTextIndicator extends Indicator {
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
         @Override
+        /* Шаблон по умолчанию — локализованная строка. */
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
         @Override
+        /* Все переменные — строки, формат «%s». */
         protected Var[] defineVars() {
             return new Var[]{
                 new Var("curr", "%s", localized(KEY_PROPERTY_VAR + ".curr")),
@@ -236,20 +239,18 @@ public class TimeTextIndicator extends Indicator {
             };
         }
 
+        /* Скин «Компактный» подставляет шаблон {curr}. */
         public IndicatorSkinTransfer skinCompact() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".compact"));
         }
 
+        /* Скин «С зоной» подставляет шаблон {curr} ({tzid}). */
         public IndicatorSkinTransfer skinWithZone() {
             return skin(localized(KEY_PROPERTY_TEMPLATE + ".withZone"));
         }
     }
 
-    /*
-     * Runtime-контекст с снимками всех свойств для текущего кадра.
-     * Render использует context, не читает property напрямую — обеспечивает
-     * консистентность кадра при параллельных правках.
-     */
+    /* Снимок значений свойств для одного кадра. */
     public class TimeTextContext extends IndicatorContext {
 
         public final FontColorProperty.FontColorContext text;
@@ -258,52 +259,56 @@ public class TimeTextIndicator extends Indicator {
         public final TimeZoneProperty.TimeZoneContext timeZone;
         public final StringProperty.StringContext timeFormat;
         public final StringProperty.StringContext durationFormat;
+        public final SourceProperty.SourceContext refSource;
 
-        public TimeTextContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            text = mFont.createContext();
-            textAlign = mTextAlign.createContext();
-            template = getTemplate().createContext();
-            timeZone = mTimeZone.createContext();
-            timeFormat = mTimeFormat.createContext();
-            durationFormat = mDurationFormat.createContext();
+        public TimeTextContext(FrameContext frame) {
+            super(frame);
+            text = mFont.createContext(frame);
+            textAlign = mTextAlign.createContext(frame);
+            template = getTemplate().createContext(frame);
+            timeZone = mTimeZone.createContext(frame);
+            timeFormat = mTimeFormat.createContext(frame);
+            durationFormat = mDurationFormat.createContext(frame);
+            refSource = mReferenceSource.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new TimeTextContext(player, canvas);
+    /* Создание контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new TimeTextContext(frame);
     }
 }
 ```
 
 ## Назначение
 
-`TimeTextIndicator` — текстовый индикатор времени. Показывает текущее время плеера в выбранной пользователем timezone, плюс прошедшее с начала проекта и оставшееся до конца. Форматы времени и длительности настраиваются через `DateTimeFormatter`-паттерны; шаблон позволяет смешивать в произвольной композиции четыре переменные (`curr`, `tzid`, `passed`, `left`).
+`TimeTextIndicator` выводит текстом текущее время кадра, название часового пояса и два интервала: сколько времени прошло от начала периода и сколько осталось до его конца. Период берётся либо из выбранного «опорного» источника, либо из периода всего проекта. Внешний вид текста задаётся шаблоном с переменными `{curr}`, `{tzid}`, `{passed}`, `{left}`.
 
 ## Как работает
 
-**Данные.** Сенсор не используется — все три величины берутся из [`IndicatorContext`][javadoc-IndicatorContext]: `ctx.player.time` (UTC ms) для текущего, `time - period.start` для прошедшего, `period.end - time` для оставшегося. Имя timezone — стандартный JDK `ZoneId.getDisplayName`.
+**Данные.** Сенсоры не используются. Из контекста кадра берётся время плеера `ctx.player.time` (UTC, миллисекунды) и период `ctx.player.period`. Если опорный источник выбран (`ctx.refSource.sourceId != 0`) и его длительность больше нуля, то `periodStart` и `periodEnd` берутся из его `startTime` и `endTime`; иначе — из периода проекта. `passed = time - periodStart`, `left = periodEnd - time`. Время `{curr}` переводится в выбранный часовой пояс (`LocalDateTime.ofInstant`) и форматируется `DateTimeFormatter`; название зоны для `{tzid}` — `zone.getDisplayName(TextStyle.FULL, Locale.getDefault())`. Длительности `{passed}` и `{left}` форматирует `com.velitask.units.duration.Duration.format(ms, pattern)`, а не `DateTimeFormatter`: поддерживаются токены `d`, `H`, `m`, `s` (удвоенный токен добавляет ведущий нуль), литералы берутся в одинарные кавычки, отрицательные значения считаются нулём.
 
-**Настройки.** Шесть свойств: [`FontColorProperty`][javadoc-FontColorProperty] (шрифт+цвет), [`TextAlignProperty`][javadoc-TextAlignProperty] (выравнивание), [`TimeZoneProperty`][javadoc-TimeZoneProperty] (timezone отображения), два [`StringProperty`][javadoc-StringProperty] с `DateTimeFormatter`-pattern (отдельно для текущего времени и для длительности), [`TextTemplateProperty`][javadoc-TextTemplateProperty] с переменными `curr / tzid / passed / left` и двумя скинами (`compact`, `withZone`).
+**Настройки.** Семь свойств в порядке `defineProperties()`:
 
-**Рисование.** Текущее время форматируется как `LocalDateTime` в timezone пользователя; passed/left — через `formatDuration`, которая интерпретирует millis как UTC-based `LocalDateTime` от 0 (паттерн `HH:mm:ss` даёт `00:01:23` для 83000 ms). Все четыре строки подставляются в шаблон, итог рисуется через `TextAlign.drawText` с antialiasing.
+- `referenceSource` — `SourceProperty` с фильтром «длительность больше нуля»; стратегия `LongestDurationStrategy` выбирает источник с наибольшей длительностью, если пользователь не указал другой;
+- `font` — `FontColorProperty`;
+- `textAlign` — `TextAlignProperty` (по умолчанию центр);
+- `timeZone` — `TimeZoneProperty` (по умолчанию системный пояс);
+- `timeFormat` — `StringProperty`, шаблон `DateTimeFormatter` (по умолчанию `dd.MM.yyyy HH:mm:ss`);
+- `durationFormat` — `StringProperty`, шаблон `Duration.format` (по умолчанию `HH:mm:ss`);
+- `textTemplate` — `TimeTextTemplateProperty` (`TextTemplateProperty` с четырьмя переменными).
+
+Свойства `textAlign`, `timeZone`, `timeFormat`, `durationFormat` выведены в группу `PropertyGroup.APPEARANCE`. Два скина (`compact`, `withZone`) меняют только шаблон текста.
+
+**Рисование.** Включается сглаживание, ставится шрифт и цвет из `ctx.text`, затем готовая строка выводится через `ctx.textAlign.drawText(g, text, ctx.width, ctx.height)`. Одна строка, без переносов.
 
 ## Особенности и ограничения
 
-- **Невалидный pattern не валит индикатор.** `parseFormatter` молча падает на fallback (`yyyy-MM-dd HH:mm:ss` для времени, `HH:mm:ss` для длительности) — пользователь видит «неправильный, но рабочий» формат вместо пустого слоя.
-- **Длительности > 24ч рендерятся неверно** при паттерне `HH:mm:ss` — день обрезается. Для длинных проектов нужен явный numeric pattern.
-- **Отрицательные длительности зажимаются в 0** через `Math.max(0, ...)` — например, когда `time` за пределами `period`.
-- Сенсорные источники не используются — индикатор не привязан к конкретному source, работает в любом проекте.
-
-[javadoc-IndicatorContext]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/IndicatorContext.html
-[javadoc-FontColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/FontColorProperty.html
-[javadoc-TextAlignProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextAlignProperty.html
-[javadoc-TimeZoneProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TimeZoneProperty.html
-[javadoc-StringProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/StringProperty.html
-[javadoc-TextTemplateProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/TextTemplateProperty.html
-
-
-
-
-
+- **Опорный источник влияет только на `{passed}` и `{left}`.** Значение `{curr}` всегда берётся из времени плеера.
+- **Если опорный источник не найден** (в проекте нет источников с положительной длительностью), используется период проекта. То же происходит, если у выбранного источника длительность равна нулю.
+- **Часы в `Duration.format`.** Токен `H` отдаёт час внутри суток (0–23), а полные сутки выводит отдельный токен `d`. Комментарий в `Duration.format` обещает «полные часы, может быть ≥ 24», но код считает `hours = (total % 86400) / 3600`: чтобы увидеть «27:00:00», нужен шаблон с `d`, например `d 'д' HH:mm:ss`.
+- **Неверный формат времени** (`timeFormat`) не вызывает ошибку: подставляется запасной `yyyy-MM-dd HH:mm:ss`. Формат длительности такой проверки не требует: незнакомые символы выводятся как есть.
+- **Название зоны зависит от языка системы**, а не от языка интерфейса Velitask.
+- **Скины** «Компактный» и «С зоной» заменяют шаблон текста целиком; форматы переменных остаются `%s`.
+- Если шаблон не содержит переменной, её значение просто не выводится, но вычисляется.

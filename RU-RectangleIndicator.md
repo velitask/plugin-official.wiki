@@ -1,6 +1,6 @@
 # RectangleIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-LineIndicator) | [Следующий](RU-EllipseIndicator) | [English](RectangleIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-CompassIndicator) | [Следующий](RU-EllipseIndicator) | [English](RectangleIndicator)
 
 ## Полный исходник с краткими пояснениями
 
@@ -9,13 +9,16 @@
 ```java
 package com.velitask.plugin.official;
 
+import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
 import com.velitask.sdk.properties.BorderProperty;
 import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
+import com.velitask.sdk.properties.DisplayHint;
 import com.velitask.sdk.properties.IProperty;
+import com.velitask.sdk.properties.IntegerProperty;
 import com.velitask.sdk.properties.PropertyGroup;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -25,33 +28,70 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/*
- * Декоративный прямоугольник с заливкой и рамкой. Поддерживает скруглённые
- * углы через BorderProperty.radius. Используется как фон / контейнер для
- * текстовых блоков, или просто как декор.
- */
 public class RectangleIndicator extends Indicator {
 
+    /* Имя индикатора; полное имя слоя в JSON: com.velitask.plagin.official.rectangle. */
     public static final String NAME = "rectangle";
 
+    /* Префикс ключей локализации индикатора. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Цвет заливки. По умолчанию полупрозрачный чёрный. */
+    /* Цвет заливки (по умолчанию чёрный); его альфа-канал при рисовании не используется. */
     private static final String FILL_COLOR = "fillColor";
     private final ColorProperty mFillColor = new ColorProperty(
-            new Color(0, 0, 0, 128), FILL_COLOR,
-            localized(KEY + "." + FILL_COLOR + ".title"));
+            new Color(0, 0, 0, 128),
+            FILL_COLOR,
+            localized(KEY + "." + FILL_COLOR + ".title")
+    );
 
-    /* Рамка с цветом, толщиной, радиусом скругления. */
+    /* Непрозрачность заливки 0..255 (по умолчанию 128); в скины не входит. */
+    private final IntegerProperty mFillTransparency = new IntegerProperty() {
+        {
+            setRange(0, 255);
+            setSkinnable(false);
+        }
+
+        @Override
+        public String getName() {
+            return "fillTransparency";
+        }
+
+        @Override
+        public Integer getDefault() {
+            return 128;
+        }
+
+        @Override
+        public String getTitle() {
+            return localized(KEY + ".fillTransparency.title");
+        }
+    };
+
+    /* Рамка: цвет, толщина, тип линии, паттерн штриха и радиус скругления. */
     private final BorderProperty mBorder = new BorderProperty();
 
-    @Override public String getName() { return NAME; }
-    @Override public String getTitle() { return localized(KEY + ".title"); }
-    @Override public String getDescription() { return localized(KEY + ".description"); }
-    @Override public String getTags() { return localized(KEY + ".tags"); }
-
-    /* Стартовый макет: верх-слева, отступ 100/100, размер 400x200. */
     @Override
+    public String getName() {
+        return NAME;
+    }
+
+    @Override
+    public String getTitle() {
+        return localized(KEY + ".title");
+    }
+
+    @Override
+    public String getDescription() {
+        return localized(KEY + ".description");
+    }
+
+    @Override
+    public String getTags() {
+        return localized(KEY + ".tags");
+    }
+
+    @Override
+    /* Макет по умолчанию: слева сверху, слой 400 x 200. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -60,21 +100,20 @@ public class RectangleIndicator extends Indicator {
     }
 
     @Override
+    /* Порядок свойств определяет порядок в панели и в JSON. */
     public IProperty[] defineProperties() {
-        return new IProperty[]{mFillColor, mBorder};
+        return new IProperty[]{mFillColor, mFillTransparency, mBorder};
     }
 
     @Override
+    /* Заливка выводится в группе «Внешний вид»; прозрачность — ползунком. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mFillColor, PropertyGroup.APPEARANCE);
+        config.set(mFillTransparency, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
     }
 
-    /*
-     * Два встроенных скина:
-     *   outline — прозрачная заливка + белая 3px рамка без скругления;
-     *   rounded — полупрозрачный чёрный фон + скруглённые углы 20px без рамки.
-     */
     @Override
+    /* Скины задают цвет и параметры рамки. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("outline", localized(KEY + ".skin.outline"))
@@ -92,33 +131,33 @@ public class RectangleIndicator extends Indicator {
         };
     }
 
-    /*
-     * Render: заливка + опциональная рамка. Координаты с offset bw/2,
-     * размер с компенсацией толщины — стандартный паттерн для drawRect
-     * со stroke (stroke рисуется по центру линии).
-     */
     @Override
+    /* Отрисовка одного кадра. */
     public void render(IndicatorContext indicatorContext) {
         RectangleContext ctx = (RectangleContext) indicatorContext;
         Graphics2D g = ctx.graphics;
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+        /* Толщина рамки и радиус скругления в пикселях с учётом масштаба. */
         int bw = (int) (ctx.border.thickness * ctx.scale);
         int cr = (int) (ctx.border.radius * ctx.scale);
 
+        /* Рамка рисуется внутри слоя: фигура сдвинута и уменьшена на толщину линии. */
         int x = bw / 2, y = bw / 2;
         int w = Math.max(1, ctx.width - bw);
         int h = Math.max(1, ctx.height - bw);
 
-        /* Заливка: round или обычная по наличию radius. */
-        g.setColor(ctx.fillColor.value);
+        /* Цвет заливки берётся из fillColor, а альфа — из fillTransparency. */
+        Color base = ctx.fillColor.value;
+        int alpha = Math.max(0, Math.min(255, ctx.fillTransparency.value));
+        g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), alpha));
         if (cr > 0) {
             g.fillRoundRect(x, y, w, h, cr, cr);
         } else {
             g.fillRect(x, y, w, h);
         }
 
-        /* Рамка поверх (если толщина > 0). */
+        /* Рамка рисуется только при ненулевой толщине; тип линии и паттерн штриха здесь не применяются. */
         if (bw > 0) {
             g.setColor(ctx.border.color);
             g.setStroke(new BasicStroke(bw));
@@ -130,21 +169,25 @@ public class RectangleIndicator extends Indicator {
         }
     }
 
+    /* Снимок значений свойств для одного кадра. */
     public class RectangleContext extends IndicatorContext {
 
         public final ColorProperty.ColorContext fillColor;
+        public final IntegerProperty.IntegerContext fillTransparency;
         public final BorderProperty.BorderContext border;
 
-        public RectangleContext(Player player, Canvas canvas) {
-            super(player, canvas);
-            fillColor = mFillColor.createContext();
-            border = mBorder.createContext();
+        public RectangleContext(FrameContext frame) {
+            super(frame);
+            fillColor = mFillColor.createContext(frame);
+            fillTransparency = mFillTransparency.createContext(frame);
+            border = mBorder.createContext(frame);
         }
     }
 
     @Override
-    public IndicatorContext createContext(IndicatorContext.Player player, IndicatorContext.Canvas canvas) {
-        return new RectangleContext(player, canvas);
+    /* Создание контекста кадра. */
+    public IndicatorContext createContext(FrameContext frame) {
+        return new RectangleContext(frame);
     }
 
 }
@@ -152,26 +195,26 @@ public class RectangleIndicator extends Indicator {
 
 ## Назначение
 
-`RectangleIndicator` — декоративный прямоугольник с заливкой и опциональной рамкой. Поддерживает скруглённые углы. Чаще всего используется как «задник» под текстовые элементы (для контраста с видео-фоном) или как декоративный контейнер.
+`RectangleIndicator` — декоративная фигура: прямоугольник с заливкой, рамкой и скруглёнными углами. Данных из источников не использует; обычно служит фоном или подложкой под другие индикаторы.
 
 ## Как работает
 
-**Данные.** Сенсоры не используются.
+**Данные.** Сенсоры и источники не используются; индикатор зависит только от своих свойств и размера слоя.
 
-**Настройки.** Два свойства: [`ColorProperty`][javadoc-ColorProperty] заливки (по умолчанию полупрозрачный чёрный, 128/255) и [`BorderProperty`][javadoc-BorderProperty] (composite — цвет рамки, толщина, радиус скругления).
+**Настройки.** Три свойства в порядке `defineProperties()`:
 
-**Рисование.** Внутренний прямоугольник с offset `bw/2` и размером `(width - bw, height - bw)` — стандартный приём чтобы stroke не вылезал за края. Заливка `fillRect` или `fillRoundRect` (по `cr > 0`); если толщина > 0 — рамка тем же методом, но `drawRect`/`drawRoundRect`.
+- `fillColor` — `ColorProperty`, по умолчанию чёрный `(0, 0, 0, 128)`; из цвета используются только красный, зелёный и синий каналы;
+- `fillTransparency` — `IntegerProperty`, диапазон 0..255, по умолчанию 128, в скины не входит (`setSkinnable(false)`); это альфа-канал заливки (0 — прозрачно, 255 — непрозрачно);
+- `border` — `BorderProperty` (наследник `LineProperty`) с вложенными свойствами `lineColor` (по умолчанию белый), `thickness` (0..50, по умолчанию 1), `style` (тип линии, по умолчанию сплошная), `dashPattern` (по умолчанию пусто) и `cornerRadius` (0..500, по умолчанию 0).
+
+В группу `PropertyGroup.APPEARANCE` выведены `fillColor` и `fillTransparency` (ползунок, `DisplayHint.SLIDER`); рамка показывается своим набором полей. Скины: `outline` (заливка `(0, 0, 0, 0)`, белая рамка 3, радиус 0) и `rounded` (заливка `(0, 0, 0, 160)`, белая рамка 0, радиус 20).
+
+**Рисование.** Толщина рамки `bw` и радиус `cr` пересчитываются с учётом масштаба: `(int)(значение × ctx.scale)`. Фигура вписывается с отступом `bw / 2` со всех сторон, размер `w × h` уменьшается на `bw`. Сначала заливается цветом `fillColor` с альфой `fillTransparency` (`fillRoundRect`, если `cr > 0`, иначе `fillRect`), затем при `bw > 0` рисуется рамка линией шириной `bw` цветом `border.color`.
 
 ## Особенности и ограничения
 
-- **`bw / 2` — компенсация stroke**: stroke в Java2D рисуется по центру линии, поэтому без offset рамка перерисовала бы по половине ширины снаружи слоя.
-- **Скины несовместимы** между собой (как в [`VideoIndicator`](RU-VideoIndicator)) — применение второго отменяет первый.
-- Поведение при `bw == 0` и `cr == 0` — обычная сплошная заливка прямоугольника без рамки. При `bw == 0` и `cr > 0` — заливка с скруглёнными углами без видимой границы.
-
-[javadoc-ColorProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/ColorProperty.html
-[javadoc-BorderProperty]: https://javadoc.jitpack.io/com/github/velitask/velitask-sdk/1.0.91-beta/javadoc/com/velitask/sdk/properties/BorderProperty.html
-
-
-
-
-
+- **Альфа-канал `fillColor` игнорируется.** Прозрачность заливки задаёт только `fillTransparency`; поэтому скины `outline` и `rounded`, меняющие альфа-канал `fillColor`, на итоговую прозрачность не влияют, а `fillTransparency` в скины не входит.
+- **Тип линии и паттерн штриха рамки не применяются.** Рамка всегда рисуется сплошной линией: `BasicStroke(bw)` без штрихового массива, хотя свойства `style` и `dashPattern` в панели доступны.
+- **Радиус скругления** передаётся в `fillRoundRect` / `drawRoundRect` как диаметр дуги (`arcWidth`/`arcHeight`), поэтому радиус 20 даёт дугу диаметром 20 пикселей.
+- **Рамка по умолчанию видима**: толщина 1 и белый цвет. Чтобы убрать рамку, нужна толщина 0.
+- **Название «Прозрачность заливки» вводит в заблуждение**: большее значение даёт менее прозрачную заливку.
