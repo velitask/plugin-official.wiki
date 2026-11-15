@@ -2,7 +2,7 @@
 
 [Up](Code) | [Previous](SlopeTextIndicator) | [Next](TemperatureTextIndicator) | [Русский](RU-SlopeSpeedIndicator)
 
-## Full source with brief notes
+## Full source with short explanations
 
 Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [SlopeSpeedIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/SlopeSpeedIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
@@ -15,7 +15,6 @@ import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
 import com.velitask.sdk.data.DistanceSensorAtom;
 import com.velitask.sdk.data.SlopeSensorAtom;
-import com.velitask.sdk.db.SensorDataManager;
 import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.DistanceSensorProperty;
@@ -35,10 +34,10 @@ import org.abricos.core.state.maket.VerticalAlign;
 /* The "Slope and Speed" indicator: two lines of text, the slope with an arrow and the speed. */
 public class SlopeSpeedIndicator extends Indicator {
 
-    /* Stable indicator name in the layer JSON. Must not be changed without a migration. */
+    /* Stable indicator name in the layer JSON. It must not be changed without a migration. */
     public static final String NAME = "slopeSpeed";
 
-    /* Localization key prefix: Plugin.Indicator.slopeSpeed. */
+    /* Prefix of the localization keys: Plugin.Indicator.slopeSpeed. */
     private static final String KEY = _KEY + "." + NAME;
 
     /* Slope sensor (JSON "Slope"). */
@@ -46,16 +45,6 @@ public class SlopeSpeedIndicator extends Indicator {
 
     /* Distance sensor (JSON "Distance"): the speed is taken from it. */
     private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
-
-    {
-        /* The "slope" manager: slope atoms from the sensors_slope_data table by time. */
-        mSlope.addManager(
-                new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
-                        .table(SlopeAtomProperty.TABLE_NAME)
-                        .byTime()
-                        .build()
-        );
-    }
 
     /* Font of both lines (JSON "Font"), without a color: the colors are set separately. */
     private final FontProperty mFont = new FontProperty() {
@@ -72,7 +61,7 @@ public class SlopeSpeedIndicator extends Indicator {
 
     /* JSON name of the "Slope color (uphill)" property. */
     private static final String SLOPE_COLOR_UP = "slopeColorUp";
-    /* Color of the slope line when going uphill (220, 80, 80 by default). */
+    /* Color of the slope line on a climb (220, 80, 80 by default). */
     private final ColorProperty mSlopeColorUp = new ColorProperty(
             new Color(220, 80, 80),
             SLOPE_COLOR_UP,
@@ -81,7 +70,7 @@ public class SlopeSpeedIndicator extends Indicator {
 
     /* JSON name of the "Slope color (downhill)" property. */
     private static final String SLOPE_COLOR_DOWN = "slopeColorDown";
-    /* Color of the slope line when going downhill (80, 220, 80 by default). */
+    /* Color of the slope line on a descent (80, 220, 80 by default). */
     private final ColorProperty mSlopeColorDown = new ColorProperty(
             new Color(80, 220, 80),
             SLOPE_COLOR_DOWN,
@@ -90,7 +79,7 @@ public class SlopeSpeedIndicator extends Indicator {
 
     /* JSON name of the "Slope color (flat)" property. */
     private static final String SLOPE_COLOR_PLAIN = "slopeColorPlain";
-    /* Color of the slope line on flat ground (gray by default). */
+    /* Color of the slope line on a flat section (gray by default). */
     private final ColorProperty mSlopeColorPlain = new ColorProperty(
             Color.GRAY,
             SLOPE_COLOR_PLAIN,
@@ -140,7 +129,7 @@ public class SlopeSpeedIndicator extends Indicator {
     }
 
     @Override
-    /* Default maket: a 400x200 layer at the top right corner, margins 100 from the top and 100 from the right. */
+    /* Default maket: layer 400x200 at the top right corner, margins 100 at the top and 100 on the right. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.RIGHT);
@@ -149,7 +138,7 @@ public class SlopeSpeedIndicator extends Indicator {
     }
 
     @Override
-    /* The property order matches the order in JSON. */
+    /* The order of properties matches the order in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mSlope,
@@ -164,7 +153,7 @@ public class SlopeSpeedIndicator extends Indicator {
     }
 
     @Override
-    /* The font is in the "Font" group, the colors and alignment are in "Appearance". */
+    /* The font is in the "Font" group, the colors and the alignment are in "Appearance". */
     public void configureDisplay(DisplayConfig config) {
         config.set(mFont, PropertyGroup.FONT);
         config.set(mSlopeColorUp, PropertyGroup.APPEARANCE);
@@ -188,17 +177,19 @@ public class SlopeSpeedIndicator extends Indicator {
     }
 
     @Override
-    /* Frame drawing: the upper half of the layer is the slope, the lower half is the speed. */
+    /* Drawing the frame: the top half of the layer is the slope, the bottom half is the speed. */
     public void render(IndicatorContext indicatorContext) {
         SlopeSpeedContext ctx = (SlopeSpeedContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* The slope and distance atoms for the current moment; either may be missing. */
-        SlopeSensorAtom slope = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        /* The slope is for the frame time or the last one before a pause; the distance is only for the frame time. */
+        SlopeSensorAtom slope = ctx.slope.queryAtomOrBefore();
         DistanceSensorAtom dist = ctx.distance.queryAtom();
+        /* The frame is inside a distance pause: the speed is shown as 0. */
+        boolean distanceGap = dist == null && ctx.distance.queryGap() != null;
 
-        /* Neither is present: draw nothing. */
-        if (slope == null && dist == null) {
+        /* Neither exists: nothing is drawn. */
+        if (slope == null && dist == null && !distanceGap) {
             return;
         }
 
@@ -210,9 +201,9 @@ public class SlopeSpeedIndicator extends Indicator {
         /* Each line takes half of the layer height. */
         int halfHeight = ctx.height / 2;
 
-        /* Upper line: the arrow and the slope percent of the current atom, the color by type. */
+        /* The top line: the arrow and the slope percentage of the current atom, colored by type. */
         if (slope != null) {
-            /* Arrow by slope type: downhill, uphill, flat. */
+            /* The arrow by slope type: descent, climb, flat. */
             String arrow = switch (slope.slopeType) {
                 case SlopeSensorAtom.TYPE_DOWN ->
                     "▼";
@@ -222,11 +213,11 @@ public class SlopeSpeedIndicator extends Indicator {
                     "—";
             };
 
-            /* The percent is computed from the atom increments (height / distance * 100). */
+            /* The percentage is calculated from the atom increments (elevation / distance * 100). */
             float percent = slope.getElevationPercent();
             String text = String.format("%s %.1f%%", arrow, percent);
 
-            /* Color of the slope line by type. */
+            /* The color of the slope line by type. */
             Color color = switch (slope.slopeType) {
                 case SlopeSensorAtom.TYPE_UP ->
                     ctx.slopeColorUp.value;
@@ -240,14 +231,14 @@ public class SlopeSpeedIndicator extends Indicator {
             ctx.textAlign.drawText(g, text, ctx.width, halfHeight);
         }
 
-        /* Lower line: the speed. */
-        if (dist != null) {
-            /* The atom speed is stored in 1/1000 km/h; dividing by a thousand gives km/h. */
-            double speedKmH = dist.speed / 1000.0;
+        /* The bottom line: the speed. */
+        if (dist != null || distanceGap) {
+            /* The atom speed is stored in 1/1000 km/h; dividing by a thousand gives km/h. In a pause, 0. */
+            double speedKmH = dist == null ? 0 : dist.speed / 1000.0;
             String text = String.format(localized(KEY + ".speedText.format"), speedKmH);
 
             g.setColor(ctx.speedColor.value);
-            /* Shift down by half the height, then shift back. */
+            /* Shift down by half of the height, then return. */
             g.translate(0, halfHeight);
             ctx.textAlign.drawText(g, text, ctx.width, halfHeight);
             g.translate(0, -halfHeight);
@@ -287,48 +278,49 @@ public class SlopeSpeedIndicator extends Indicator {
 }
 ```
 
-The indicator's save format is described on the page [SlopeSpeedIndicator JSON](SlopeSpeedIndicator-JSON). User guide: [Slope and Speed](User-SlopeSpeedIndicator).
+The save format of the indicator is described on the page [SlopeSpeedIndicator JSON](SlopeSpeedIndicator-JSON). The user guide: [Slope and Speed](User-SlopeSpeedIndicator).
 
 ## Purpose
 
-`SlopeSpeedIndicator` (name in JSON `slopeSpeed`, UI title "Slope and Speed") shows two lines of text: at the top the slope with an arrow and a percent (the color depends on uphill, downhill, or flat), at the bottom the current speed in km/h.
+`SlopeSpeedIndicator` (the JSON name is `slopeSpeed`, the interface title is "Slope and Speed") shows two lines of text: on top the slope with an arrow and a percentage (the color depends on a climb, a descent or flat), below it the current speed in km/h.
 
 ## How it works
 
 ### Data
 
-- Two sensors: `SlopeAtomProperty` (JSON key `Slope`, "Slope") and `DistanceSensorProperty` (JSON key `Distance`, "Distance"). Both are queried for the frame time and either of them may be empty independently of the other.
-- Slope: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. The `slope` manager selects the atom by time (`byTime`) from the `sensors_slope_data` table.
-- Speed: `ctx.distance.queryAtom()`; the `speed` field is stored in 1/1000 km/h, so km/h is obtained by dividing by 1000.
-- The slope percent is taken from the atom: `slope.getElevationPercent()` is the ratio of the height increment to the distance increment in the atom window, multiplied by 100; with a zero increment it is 0. The indicator does not use slope groups (`slope_groups`).
+- Two sensors: `SlopeAtomProperty` (JSON key `Slope`, "Slope") and `DistanceSensorProperty` (JSON key `Distance`, "Distance"). Both are requested for the frame time and can be empty independently of each other.
+- The slope: `ctx.slope.queryAtomOrBefore()` is the slope atom for the frame time, and in a recording pause the last atom before the pause (the slope line does not disappear). The indicator no longer registers its own data manager.
+- The speed: `ctx.distance.queryAtom()`; the `speed` field is stored in 1/1000 km/h, so km/h is obtained by dividing by 1000. If there is no atom but the frame falls into a distance pause (`ctx.distance.queryGap() != null`), the speed line stays and shows `0.0 km/h`; outside the recording (neither an atom nor a pause) there is no speed line.
+- The slope percentage is taken from the atom: `slope.getElevationPercent()` is the ratio of the elevation increment to the distance increment in the atom window, multiplied by 100; with a zero increment it is 0. The indicator does not use the slope groups (`slope_groups`).
 
 ### Settings
 
 | JSON key | SDK type | Default | Role |
 |---|---|---|---|
-| `Slope` | `SlopeAtomProperty` | not selected | Slope sensor. |
-| `Distance` | `DistanceSensorProperty` | not selected | Speed sensor. |
-| `Font` | `FontProperty` | `Dialog`, plain, 48 | Font of both lines; the colors are set separately. |
-| `slopeColorUp` | `ColorProperty` | 220, 80, 80 | Color of the slope line when going uphill. |
-| `slopeColorDown` | `ColorProperty` | 80, 220, 80 | Color of the slope line when going downhill. |
-| `slopeColorPlain` | `ColorProperty` | 128, 128, 128 | Color of the slope line on flat ground. |
-| `speedColor` | `ColorProperty` | 255, 255, 255 | Color of the speed line. |
-| `TextAlign` | `TextAlignProperty` | 4 (centered) | Position of both lines in their half of the layer (0..8). |
+| `Slope` | `SlopeAtomProperty` | not selected | The slope sensor. |
+| `Distance` | `DistanceSensorProperty` | not selected | The speed sensor. |
+| `Font` | `FontProperty` | `Dialog`, plain, 48 | The font of both lines; the colors are set separately. |
+| `slopeColorUp` | `ColorProperty` | 220, 80, 80 | The color of the slope line on a climb. |
+| `slopeColorDown` | `ColorProperty` | 80, 220, 80 | The color of the slope line on a descent. |
+| `slopeColorPlain` | `ColorProperty` | 128, 128, 128 | The color of the slope line on a flat section. |
+| `speedColor` | `ColorProperty` | 255, 255, 255 | The color of the speed line. |
+| `TextAlign` | `TextAlignProperty` | 4 (centered) | The position of both lines in their half of the layer (0..8). |
 
-`Font` is placed in the "Font" group, the other settings (except the sensors) are in "Appearance". The "Neutral" skin (`neutral`) makes all four colors white.
+`Font` is moved into the "Font" group, the other settings (except the sensors) into "Appearance". The "Neutral" skin (`neutral`) makes all four colors white.
 
-The format of the speed line comes from the localization `speedText.format` (`%.1f km/h` in the English locale, `%.1f км/ч` in the Russian one); the slope line is always `"<arrow> <percent with one decimal>%"`.
+The format of the speed line is taken from the localization `speedText.format` (in the English locale `%.1f km/h`); the slope line is always `"<arrow> <percentage with one decimal place>%"`.
 
 ### Drawing
 
-1. If there is neither a slope atom nor a distance atom, the frame stays empty.
-2. The layer is divided into two halves by height.
-3. If there is a slope atom: the arrow `▼` (downhill), `▲` (uphill), or `—` (flat), the percent `%.1f%%`, and the color by type; the text is output by `textAlign.drawText` in the upper half.
-4. If there is a distance atom: the speed line in the `speedColor` color; the context is shifted down by half the height, the line is output in the lower half, and the shift is restored.
+1. Neither a slope atom nor a distance atom, and the frame does not fall into a distance pause: the layer stays empty.
+2. The layer is split into two halves by height.
+3. If there is a slope atom: the arrow `▼` (descent), `▲` (climb) or `—` (flat), the percentage `%.1f%%`, the color by type; the text is output with `textAlign.drawText` in the top half.
+4. If there is a distance atom or the frame is inside a distance pause (then the speed is 0): the speed line in the color `speedColor`; the context is shifted down by half of the height, the line is output in the bottom half, the shift is returned.
 
-## Notes and limitations
+## Features and limitations
 
-- **Does not depend on groups.** The type and percent are taken from the atom itself, not from `slope_groups`.
-- **Percent sign.** For a downhill the percent is negative.
-- **Units are fixed.** The speed is always in km/h, and there is no units setting.
-- **One line per half.** A long text with a large font may extend beyond the bounds of its half of the layer.
+- **It does not depend on groups.** The type and the percentage are taken from the atom itself, not from `slope_groups`.
+- **Pauses.** The slope in a recording pause stays at the last value before the pause, and the speed in a distance pause is shown as zero.
+- **The sign of the percentage.** For a descent the percentage is negative.
+- **The units are fixed.** The speed is always in km/h, there is no measurement units setting.
+- **One line per half.** A long text with a large font can go beyond the bounds of its half of the layer.

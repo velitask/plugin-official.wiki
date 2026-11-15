@@ -22,9 +22,7 @@ src/main/resources/
 │       └── numeric_40.svg, numeric_80.svg, numeric_160.svg, numeric_320.svg
 ├── templates/          → системные шаблоны Mixel по типам источников
 │   ├── README.md
-│   ├── video.vttp, image.vttp, audio.vttp, gpx.vttp
-│   └── thumbnail-video.vttp, thumbnail-image.vttp, thumbnail-audio.vttp,
-│       thumbnail-gpx.vttp, thumbnail-undefined.vttp
+│   └── video.vttp, image.vttp, audio.vttp, gpx.vttp
 └── templates.ai/       → материалы для ИИ-помощника (en/ и ru/)
     ├── en/  gpx.vttp, video.vttp, instruction.md, prompt.md
     └── ru/  gpx.vttp, video.vttp, instruction.md, prompt.md
@@ -59,9 +57,7 @@ src/main/resources/
 
 Метод [`defineAdditionLocales()`](RU-VelitaskPlagin) возвращает `["ru"]` помимо локали интерфейса, поэтому русские строки доступны даже при английском интерфейсе.
 
-**Кодировка — UTF-8.** Кириллица пишется обычным текстом, без `\uXXXX` (см. [DOCS_GUIDE.md](https://github.com/velitask/plugin-official/blob/main/DOCS_GUIDE.md)).
-
-**Проверка согласованности.** Gradle-задача `checkLocalization` (см. [build.gradle](https://github.com/velitask/plugin-official/blob/main/build.gradle)) сверяет ключи, использованные в коде, с обоими файлами. Пропущенный ключ блокирует релиз (см. [RELEASING.md](https://github.com/velitask/plugin-official/blob/main/RELEASING.md), шаг 2).
+**Кодировка — UTF-8.** Кириллица пишется обычным текстом, без `\uXXXX`.
 
 ## svg/ — графика индикаторов
 
@@ -97,22 +93,18 @@ src/main/resources/
 | `image.vttp` | Раскладка по умолчанию для IMAGE-source |
 | `audio.vttp` | Раскладка по умолчанию для AUDIO-source |
 | `gpx.vttp` | Раскладка по умолчанию для GPX-source |
-| `thumbnail-video.vttp` | Миниатюра VIDEO в обозревателе проекта |
-| `thumbnail-image.vttp` | Миниатюра IMAGE в обозревателе проекта |
-| `thumbnail-audio.vttp` | Миниатюра AUDIO в обозревателе проекта |
-| `thumbnail-gpx.vttp` | Миниатюра GPX в обозревателе проекта |
-| `thumbnail-undefined.vttp` | Универсальная миниатюра: используется, когда для типа нет своего `thumbnail-<type>.vttp` или тип не опознан |
 | `README.md` | Описание папки (на английском) |
 
-Приложение ищет шаблон source по трём именам, по порядку: имя файла без расширения, расширение, тип source (`SourceType` в нижнем регистре, например `video`, `gpx`, `image`, `audio`). Для каждого имени просматриваются папки проекта, пользователя и системная. Миниатюры ищутся по имени `thumbnail-<type>.vttp` в пользовательской и системной папках. Чтобы добавить раскладку для нового типа, положите `<type>.vttp` (и при необходимости `thumbnail-<type>.vttp`).
+Приложение ищет шаблон source по трём именам, по порядку: имя файла без расширения, расширение, тип source (`SourceType` в нижнем регистре, например `video`, `gpx`, `image`, `audio`). Для каждого имени просматриваются папки проекта, пользователя и системная. Чтобы добавить раскладку для нового типа, положите `<type>.vttp`.
+
+**Миниатюры источников** файлами-шаблонами больше не задаются: файлов `thumbnail-*.vttp` в ресурсах нет. Миниатюры собирают генераторы превью плагина, которые строят шаблон программно из одного слоя индикатора: [VideoPreviewGenerator](RU-VideoPreviewGenerator), [ImagePreviewGenerator](RU-ImagePreviewGenerator), [AudioPreviewGenerator](RU-AudioPreviewGenerator), [GeoPreviewGenerator](RU-GeoPreviewGenerator).
 
 **Как обновить шаблон:**
 
 1. Запустить Velitask, открыть представительный source.
 2. Настроить Mixel: индикаторы, размеры, позиции.
-3. Выполнить `File → Export Template` и сохранить `.vttp`.
+3. Выполнить **Файл → Экспорт → Шаблон...** и сохранить `.vttp`.
 4. Скопировать файл в эту папку под нужным именем.
-5. Пересобрать дистрибутив: сборка подхватит обновлённые шаблоны из ресурсов плагина.
 
 **Формат `.vttp`** — полный JSON-снимок Mixel (результат `toJSON(true)`). Слои ссылаются на индикаторы по UID `<plugin-uid>.<indicator-name>`, например `com.velitask.plagin.official.geoMap`. При загрузке (`fromJSON(json, true)`):
 
@@ -125,7 +117,7 @@ src/main/resources/
 
 ## templates.ai/ — материалы для ИИ-помощника
 
-Папка содержит наборы для пользователей, которые собирают `.vttp` с помощью ИИ-помощника. На каждом языке (`en/`, `ru/`) лежат примеры `video.vttp` и `gpx.vttp`, инструкция `instruction.md` (как подготовить рабочие `.vttp` и передать их помощнику) и готовый промпт `prompt.md`. Эти файлы не являются системными шаблонами: приложение их не применяет, в коде приложения и плагина обращений к ним не найдено; они предназначены для чтения человеком и копирования в диалог с ИИ. Пользовательское описание формата — в [RU-User-JSON](RU-User-JSON).
+Папка содержит наборы для пользователей, которые собирают `.vttp` с помощью ИИ-помощника. На каждом языке (`en/`, `ru/`) лежат примеры `video.vttp` и `gpx.vttp`, указатель `instruction.md` на главу вики [RU-Templates-01-ai-assistant](RU-Templates-01-ai-assistant), промпт `prompt.md` — правила формата и список ссылок, которые читает ИИ, и справочник `indicators.json` — полные имена слоёв, названия и полный набор свойств со значениями по умолчанию для всех индикаторов; справочник собирается автоматически из снимка работающего плагина при каждом выпуске и руками не правится. Эти файлы не являются системными шаблонами: приложение их не применяет, в коде приложения и плагина обращений к ним не найдено; они предназначены для чтения ИИ-помощником: он открывает их по ссылкам из короткого промпта главы [RU-Templates-01-ai-assistant](RU-Templates-01-ai-assistant). Пользовательское описание формата — в [RU-User-JSON](RU-User-JSON).
 
 ## Полезные ссылки
 

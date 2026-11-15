@@ -148,13 +148,13 @@ public class CompassIndicator extends Indicator {
         CompassContext ctx = (CompassContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Без данных стрелка смотрит на север (азимут 0). */
-        double bearing = 0;
+        /* Нет атома (вне записи или в паузе) - компас не рисуется. */
         GeoSensorAtom atom = ctx.geoSensor.queryAtom();
-        if (atom != null) {
-            /* Азимут считается по приращению координат и широте. */
-            bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
+        if (atom == null) {
+            return;
         }
+        /* Азимут считается по приращению координат и широте. */
+        double bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
 
         /* Компас квадратный и центрируется в слое. */
         int size = Math.min(ctx.width, ctx.height);
@@ -193,7 +193,7 @@ public class CompassIndicator extends Indicator {
 
 ## Как работает
 
-**Данные.** Через `GeoSensorProperty` запрашивается `GeoSensorAtom` (`ctx.geoSensor.queryAtom()`). Азимут считается как `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)` — по приращениям координат относительно предыдущей точки и по текущей широте. Если атома нет, азимут равен 0 (стрелка на север).
+**Данные.** Через `GeoSensorProperty` запрашивается `GeoSensorAtom` (`ctx.geoSensor.queryAtom()`). Азимут считается как `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)` — по приращениям координат относительно предыдущей точки и по текущей широте. Атом берётся точный (уровень геодатчика с исходными координатами, не упрощённая копия трека). Если атома нет, `render` сразу выходит и компас не рисуется.
 
 **Настройки.** Пять свойств в порядке `defineProperties()`:
 
@@ -209,6 +209,6 @@ public class CompassIndicator extends Indicator {
 
 ## Особенности и ограничения
 
-- **Без GPS-данных** индикатор всё равно рисуется, стрелка направлена на север.
+- **Без GPS-данных** (вне записи, а также в паузе записи — `queryAtom()` в паузе возвращает `null`) компас не рисуется: слой пустой. Раньше в этом случае стрелка смотрела на север.
 - **Азимут — по движению, а не по магнитному полю**: он вычисляется из приращений координат GPS, а не из датчика компаса.
 - **Слой не обязан быть квадратным**: компас всегда вписан в меньшую сторону и центрируется.

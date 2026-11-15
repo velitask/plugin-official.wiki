@@ -4,7 +4,7 @@
 
 ## Full source with short explanations
 
-Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [GeoPositionFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPositionFigure.java): the production code stays clean, and the explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [GeoPositionFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoPositionFigure.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.geo;
@@ -25,7 +25,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
 
-/* The "Position marker" figure: a dot at the current position. */
+/* The "Position marker" figure: a circle at the current position. */
 public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
     /* Figure name (the type field in the figure JSON). */
@@ -39,16 +39,16 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
     /* Name of the fill property. */
     private static final String FILL_COLOR = "fillColor";
-    /* Marker fill, blue (0, 0, 200) by default. */
+    /* Marker fill, blue by default (0, 0, 200). */
     private final ColorProperty mFillColor = new ColorProperty(
             new Color(0, 0, 200),
             FILL_COLOR,
             localized(KEY + "." + FILL_COLOR + ".title")
     );
 
-    /* Name of the stroke property. */
+    /* Name of the outline property. */
     private static final String BORDER_COLOR = "borderColor";
-    /* Marker stroke, white by default. */
+    /* Marker outline, white by default. */
     private final ColorProperty mBorderColor = new ColorProperty(
             Color.WHITE,
             BORDER_COLOR,
@@ -92,23 +92,27 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
-    /* Takes the current point, converts it to screen coordinates and draws a circle with a stroke. */
+    /* Takes the current point, converts it to a screen point and draws a circle with an outline. */
     public void render(GeoFigureContext baseCtx) {
         PositionContext ctx = (PositionContext) baseCtx;
         if (ctx.zoom == null || ctx.position.sensorId == 0) {
             return;
         }
 
-        GeoSensorAtom atom = ctx.position.queryAtom();
+        /* The atom for the frame time; in a recording pause, the last atom before the pause. */
+        GeoSensorAtom atom = ctx.position.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
 
-        Point2D.Double pt = ctx.toScreen(atom.lat, atom.lon);
+        /* The coordinates are interpolated to the frame time. */
+        double lat = atom.calcLat(ctx.position.rawTime);
+        double lon = atom.calcLon(ctx.position.rawTime);
+        Point2D.Double pt = ctx.toScreen(lat, lon);
         int cx = (int) pt.x;
         int cy = (int) pt.y;
 
-        /* The diameter is multiplied by the layer scale; the stroke is 2 wide, taking the scale into account. */
+        /* The diameter is multiplied by the layer scale; the outline has width 2 taking the scale into account. */
         int size = Math.max(1, (int) Math.round(ctx.size * ctx.scale));
         int x = cx - size / 2;
         int y = cy - size / 2;
@@ -123,13 +127,13 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
-    /* Creation of the context from the indicator context. */
+    /* Creating a context from the indicator context. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         PositionContext ctx = new PositionContext((GeoMapIndicator.GeoMapContext) indCtx);
         return ctx;
     }
 
-    /* Figure context: property values for the frame. */
+    /* Figure context: the property values on the frame. */
     public class PositionContext extends GeoFigureContext {
 
         public final GeoSensorProperty.GeoSensorContext position;
@@ -151,19 +155,19 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
 ## Purpose
 
-`GeoPositionFigure` draws a round marker of the current position on the map: a filled dot with a stroke. Together with [GeoTrackFigure](GeoTrackFigure) it is part of the default figure set of [GeoMapIndicator](GeoMapIndicator). If the map center follows the carrier, the marker stands in the center of the frame (or in the bottom third, if that position is selected).
+`GeoPositionFigure` draws on the map a round marker of the current position: a filled circle with an outline. Together with [GeoTrackFigure](GeoTrackFigure) it is part of the default set of figures of [GeoMapIndicator](GeoMapIndicator). If the map center follows the vehicle, the marker stands in the center of the frame (or in the bottom third if that position is selected).
 
 ## How it works
 
-**Data.** From `GeoSensorProperty`, `ctx.position.queryAtom()` reads the `GeoSensorAtom` of the current moment. If the zoom of the indicator is `null`, `sensorId == 0`, or there is no atom, the figure draws nothing. Latitude and longitude are taken directly from `atom.lat` and `atom.lon`.
+**Data.** The `GeoSensorAtom` of the current moment is read from `GeoSensorProperty` through `ctx.position.queryAtomOrBefore()`: the atom that covers the frame time, and in a recording pause (a stop, a device auto-pause) the last atom before the pause, so the marker does not disappear and stands at the last point before the pause. If the indicator zoom is `null`, `sensorId == 0` or there is no atom (outside the recording), the figure draws nothing. The latitude and the longitude are calculated as `atom.calcLat(rawTime)` and `atom.calcLon(rawTime)`: an interpolation inside the atom window to the frame time.
 
-**Settings.** Four properties in the figure JSON: `Geo`, `fillColor` (blue (0, 0, 200)), `borderColor` (white) and `size` (`SizeProperty`, range 4..100, 30 by default). The colors are read as `mFillColor.get(indCtx)`, the size as `mSize.get(indCtx)`.
+**Settings.** Four properties in the figure JSON: `Geo`, `fillColor` (blue (0, 0, 200)), `borderColor` (white) and `size` (`SizeProperty`, range 4..100, default 30). The colors are read as `mFillColor.get(indCtx)`, the size as `mSize.get(indCtx)`.
 
-**Drawing.** `toScreen(atom.lat, atom.lon)` ([GeoFigureContext](GeoFigureContext)) gives the center of the marker. The diameter equals `size × scale` (at least 1 pixel). First `fillOval` paints the circle, then `drawOval` draws the stroke with a thickness of `max(1, 2 × scale)`.
+**Drawing.** `toScreen(lat, lon)` with the interpolated coordinates ([GeoFigureContext](GeoFigureContext)) gives the center of the marker. The diameter equals `size × scale` (not less than 1 pixel). First `fillOval` fills the circle, then `drawOval` draws an outline with the thickness `max(1, 2 × scale)`.
 
 ## Features and limitations
 
-- The marker is always a circle; the rotation of the map does not affect it, and it does not show the direction of movement.
-- The coordinates are taken from the atom without interpolation by `rawTime`, whereas the map center in [GeoMapIndicator](GeoMapIndicator) is calculated from `calcLat` / `calcLon`. If the track points are sparse, the marker may lag slightly behind the map center between points.
-- The marker is not clipped by the rounded corners of the map frame: it is drawn after the indicator, on top of the frame.
-- The `Geo` property is not declared in `configureDisplay()`, so it does not appear as a separate row in the list of figure settings.
+- The marker is always a circle; the rotation of the map does not act on it, and it does not show the direction of movement.
+- The coordinates of the marker are interpolated by `rawTime` in the same way as the map center in [GeoMapIndicator](GeoMapIndicator) (`calcLat` / `calcLon`), so the marker does not lag behind the center between track points.
+- The marker is not clipped by the rounding of the map border: it is drawn after the indicator, over the border.
+- The `Geo` property is not declared in `configureDisplay()`, so it is not shown as a separate row in the figure settings list.

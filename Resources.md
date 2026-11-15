@@ -22,9 +22,7 @@ src/main/resources/
 │       └── numeric_40.svg, numeric_80.svg, numeric_160.svg, numeric_320.svg
 ├── templates/          → system Mixel templates by source type
 │   ├── README.md
-│   ├── video.vttp, image.vttp, audio.vttp, gpx.vttp
-│   └── thumbnail-video.vttp, thumbnail-image.vttp, thumbnail-audio.vttp,
-│       thumbnail-gpx.vttp, thumbnail-undefined.vttp
+│   └── video.vttp, image.vttp, audio.vttp, gpx.vttp
 └── templates.ai/       → materials for the AI assistant (en/ and ru/)
     ├── en/  gpx.vttp, video.vttp, instruction.md, prompt.md
     └── ru/  gpx.vttp, video.vttp, instruction.md, prompt.md
@@ -59,9 +57,7 @@ The application finds them under the `localization/` path; a separate manifest a
 
 The method [`defineAdditionLocales()`](VelitaskPlagin) returns `["ru"]` in addition to the interface locale, so the Russian strings are available even with an English interface.
 
-**The encoding is UTF-8.** Cyrillic is written as plain text, without `\uXXXX` (see [DOCS_GUIDE.md](https://github.com/velitask/plugin-official/blob/main/DOCS_GUIDE.md)).
-
-**Consistency check.** The Gradle task `checkLocalization` (see [build.gradle](https://github.com/velitask/plugin-official/blob/main/build.gradle)) compares the keys used in the code with both files. A missing key blocks the release (see [RELEASING.md](https://github.com/velitask/plugin-official/blob/main/RELEASING.md), step 2).
+**The encoding is UTF-8.** Cyrillic is written as plain text, without `\uXXXX`.
 
 ## svg/ — indicator graphics
 
@@ -97,22 +93,18 @@ The graphics of the indicators are made with SVG for scaling. The file is loaded
 | `image.vttp` | Default layout for an IMAGE source |
 | `audio.vttp` | Default layout for an AUDIO source |
 | `gpx.vttp` | Default layout for a GPX source |
-| `thumbnail-video.vttp` | VIDEO thumbnail in the project explorer |
-| `thumbnail-image.vttp` | IMAGE thumbnail in the project explorer |
-| `thumbnail-audio.vttp` | AUDIO thumbnail in the project explorer |
-| `thumbnail-gpx.vttp` | GPX thumbnail in the project explorer |
-| `thumbnail-undefined.vttp` | Universal thumbnail: used when the type has no `thumbnail-<type>.vttp` of its own or the type is not recognized |
 | `README.md` | Description of the folder (in English) |
 
-The application looks for a source template by three names, in order: the file name without the extension, the extension, the source type (`SourceType` in lower case, for example `video`, `gpx`, `image`, `audio`). For each name the project, user and system folders are searched. Thumbnails are looked up by the name `thumbnail-<type>.vttp` in the user and system folders. To add a layout for a new type, put `<type>.vttp` (and, if necessary, `thumbnail-<type>.vttp`).
+The application looks for a source template by three names, in order: the file name without the extension, the extension, the source type (`SourceType` in lower case, for example `video`, `gpx`, `image`, `audio`). For each name the project, user and system folders are searched. To add a layout for a new type, put `<type>.vttp`.
+
+**Source thumbnails** are no longer set by template files: there are no `thumbnail-*.vttp` files in the resources. The thumbnails are built by the plugin's preview generators, which build a template programmatically from a single indicator layer: [VideoPreviewGenerator](VideoPreviewGenerator), [ImagePreviewGenerator](ImagePreviewGenerator), [AudioPreviewGenerator](AudioPreviewGenerator), [GeoPreviewGenerator](GeoPreviewGenerator).
 
 **How to update a template:**
 
 1. Run Velitask and open a representative source.
 2. Set up the Mixel: indicators, sizes, positions.
-3. Run `File → Export Template` and save the `.vttp`.
+3. Choose **File → Export → Template...** and save the `.vttp`.
 4. Copy the file to this folder under the required name.
-5. Rebuild the distribution: the build picks up the updated templates from the plugin resources.
 
 **The `.vttp` format** is a full JSON snapshot of the Mixel (the result of `toJSON(true)`). Layers refer to indicators by the UID `<plugin-uid>.<indicator-name>`, for example `com.velitask.plagin.official.geoMap`. On loading (`fromJSON(json, true)`):
 
@@ -125,7 +117,7 @@ The current templates are blanks with a minimal layout; they are meant to be rep
 
 ## templates.ai/ — materials for the AI assistant
 
-The folder contains sets for users who build a `.vttp` with the help of an AI assistant. In each language (`en/`, `ru/`) there are examples `video.vttp` and `gpx.vttp`, the instruction `instruction.md` (how to prepare working `.vttp` files and hand them to the assistant) and a ready-made prompt `prompt.md`. These files are not system templates: the application does not apply them, and no references to them were found in the application or plugin code; they are meant to be read by a person and copied into a conversation with an AI. The user description of the format is in [User-JSON](User-JSON).
+The folder contains sets for users who build a `.vttp` with the help of an AI assistant. In each language (`en/`, `ru/`) there are examples `video.vttp` and `gpx.vttp`, the instruction `instruction.md` (how to hand the materials to the assistant and check the result), a ready-made prompt `prompt.md` and the reference `indicators.json` — the full layer names, titles and the full set of properties with default values for all indicators; the reference is generated automatically from a snapshot of the running plugin at every release and is not edited by hand. These files are not system templates: the application does not apply them, and no references to them were found in the application or plugin code; they are meant to be read by a person and copied into a conversation with an AI. The user description of the format is in [User-JSON](User-JSON).
 
 ## Useful links
 

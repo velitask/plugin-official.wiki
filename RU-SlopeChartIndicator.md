@@ -19,7 +19,6 @@ import com.velitask.sdk.data.SlopeSensorAtom;
 import com.velitask.sdk.db.DataCacheRule;
 import com.velitask.sdk.db.DataParams;
 import com.velitask.sdk.db.PluginDatabase;
-import com.velitask.sdk.db.SensorDataManager;
 import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.DisplayHint;
@@ -95,14 +94,6 @@ public class SlopeChartIndicator extends Indicator {
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
 
     {
-        /* Менеджер "slope": атом уклона, окно которого содержит заданное время. */
-        mSlope.addManager(
-                new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
-                        .table(SlopeAtomProperty.TABLE_NAME)
-                        .byTime()
-                        .build()
-        );
-
         /*
          * Запрос "slopeRange": атомы, пересекающие диапазон дистанций [minDistance, maxDistance),
          * в порядке времени. Без кэша.
@@ -217,8 +208,8 @@ public class SlopeChartIndicator extends Indicator {
         SlopeChartContext ctx = (SlopeChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом уклона на текущий момент. Нет данных - ничего не рисуем. */
-        SlopeSensorAtom currAtom = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        /* Атом уклона на текущий момент; в паузе записи - последний атом до паузы. Нет данных - ничего не рисуем. */
+        SlopeSensorAtom currAtom = ctx.slope.queryAtomOrBefore();
         if (currAtom == null) {
             return;
         }
@@ -336,18 +327,21 @@ public class SlopeChartIndicator extends Indicator {
             }
             polygon.addPoint(x1, chart.getHeight());
 
-            /* Спуск, подъём или равнина. */
-            Color fill;
-            if (groupAtom.slopeType < 0) {
-                fill = fillDown;
-            } else if (groupAtom.slopeType > 0) {
-                fill = fillUp;
-            } else {
-                fill = fillPlain;
-            }
-            g.setColor(fill);
+            g.setColor(groupFill(groupAtom, fillDown, fillUp, fillPlain));
             g.fillPolygon(polygon);
         }
+    }
+
+    /* Цвет заливки по типу группы: спуск, подъём или равнина. */
+    private static Color groupFill(SlopeGroupAtom groupAtom,
+            Color fillDown, Color fillUp, Color fillPlain) {
+        if (groupAtom.slopeType < 0) {
+            return fillDown;
+        }
+        if (groupAtom.slopeType > 0) {
+            return fillUp;
+        }
+        return fillPlain;
     }
 
     /* Линия: подряд идущие атомы ближе 5 пикселей по X объединяются в один отрезок. */
@@ -365,13 +359,14 @@ public class SlopeChartIndicator extends Indicator {
 
             int x2, y2;
             boolean hasItem2 = false;
-            i++;
-            for (; i < atoms.size(); i++) {
-                SlopeSensorAtom item2 = atoms.get(i);
+            for (int j = i + 1; j < atoms.size(); j++) {
+                SlopeSensorAtom item2 = atoms.get(j);
                 x2 = chart.convertMmToPxX(item2.getNextDistance());
                 y2 = chart.convertMmToPxY(item2.getNextElevation());
                 if ((x2 - x1) > MIN_PX_BETWEEN_POINTS) {
                     hasItem2 = true;
+                    /* Внешний цикл продолжится после атома, на котором закончился отрезок. */
+                    i = j;
                     g.drawLine(x1, y1, x2, y2);
                     break;
                 }
@@ -380,6 +375,8 @@ public class SlopeChartIndicator extends Indicator {
                 x2 = chart.convertMmToPxX(item.getNextDistance());
                 y2 = chart.convertMmToPxY(item.getNextElevation());
                 g.drawLine(x1, y1, x2, y2);
+                /* Слияние до конца списка: дальше обходить нечего. */
+                i = atoms.size();
             }
         }
     }
@@ -452,7 +449,7 @@ public class SlopeChartIndicator extends Indicator {
 ### Данные
 
 - Единственный датчик — `SlopeAtomProperty` (JSON-ключ `Slope`, в интерфейсе «Уклон»). Он читает проектную таблицу `sensors_slope_data`, а атом — `SlopeSensorAtom`: накопленные `distance` и `elevation` в миллиметрах и приращения `distanceDelta` / `elevationDelta` на окно атома.
-- Текущий атом запрашивается менеджером `slope` (`byTime`) на сырое время кадра: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. Менеджер возвращает атом, интерполированный на момент кадра. Идентификатор сенсора берётся из `ctx.slope.sensorId`.
+- Текущий атом запрашивается стандартным методом SDK `ctx.slope.queryAtomOrBefore()`: атом, покрывающий время кадра, а в паузе записи (остановка, автопауза прибора) — последний атом до паузы, поэтому маркер и график не пропадают. Собственный менеджер данных `slope` индикатор больше не регистрирует. Идентификатор сенсора берётся из `ctx.slope.sensorId`.
 - Атомы окна запрашиваются менеджером `slopeRange`: все атомы, пересекающие диапазон дистанций `[minDistance, maxDistance)` (условие `(distance + distanceDelta) >= {minDistance} AND distance < {maxDistance}`), в порядке `timeRaw`. Кэш отключён (`DataCacheRule.none()`), так как диапазон меняется каждый кадр.
 - Группы уклона читаются прямым SQL-запросом через `ctx.db` из таблицы плагина `slope_groups` (см. [SlopeGroupAtom](RU-SlopeGroupAtom)). Таблицу заполняет `VelitaskPlagin.onSourceImported` при импорте источника с сенсором уклона. Если `db` равен `null` или групп нет, заливка пропускается, линия и маркер рисуются.
 - Единицы: все расстояния и высоты хранятся в миллиметрах; преобразования единиц в этом индикаторе нет, масштаб задают настройки.
@@ -474,11 +471,11 @@ public class SlopeChartIndicator extends Indicator {
 
 ### Рисование
 
-1. Атом текущего момента не найден — кадр остаётся пустым.
+1. Атом текущего момента не найден (вне записи) — кадр остаётся пустым; в паузе записи берётся последний атом до паузы.
 2. Строится `MillimetersChart` шириной и высотой слоя с центром в точке (`distance`, `elevation`) текущего атома, масштабом X по `geoZoom` и масштабом Y по `EleChartScale`.
 3. Диапазон запроса — окно графика плюс запас `50 * mmPerPixel` с каждой стороны.
 4. Если атомов в окне нет — выход.
-5. Заливка групп (если они есть): для каждой группы, пересекающей окно, строится многоугольник от низа слоя вверх до высоты начала группы, далее по концам атомов группы (точки с одинаковым X пропускаются) и обратно вниз. Цвет выбирается по `slopeType` группы: спуск — `fillDown`, подъём — `fillUp`, иначе — `fillPlain`; альфа-канал любого из цветов заменяется значением `fillTransparency`.
+5. Заливка групп (если они есть): для каждой группы, пересекающей окно, строится многоугольник от низа слоя вверх до высоты начала группы, далее по концам атомов группы (точки с одинаковым X пропускаются) и обратно вниз. Цвет выбирает вспомогательный метод `groupFill` по `slopeType` группы: спуск — `fillDown`, подъём — `fillUp`, иначе — `fillPlain`; альфа-канал любого из цветов заменяется значением `fillTransparency`.
 6. Линия: атомы обходятся по порядку; следующая точка берётся с первого атома, конец которого отстоит от начала отрезка больше чем на 5 пикселей по X, так что мелкие атомы сливаются. Перо — `BasicStroke` толщиной `thickness * scale`, окончание `CAP_SQUARE`, соединение `JOIN_ROUND`.
 7. Маркер: внешний круг диаметром `6 * толщина` цветом линии, затем внутренний круг диаметром `4 * толщина` вырезается режимом `AlphaComposite.Clear` — получается кольцо с прозрачной серединой.
 
@@ -489,6 +486,7 @@ public class SlopeChartIndicator extends Indicator {
 - **Тип и паттерн линии не работают.** `LineProperty` показывает в интерфейсе тип линии и паттерн штриха, но перо создаётся без штриха: линия всегда сплошная.
 - **Альфа заливки.** Альфа-канал, заданный в самих цветах `fillPlain`, `fillUp`, `fillDown`, игнорируется: везде применяется `fillTransparency`.
 - **Нулевая толщина.** При толщине 0 диаметры маркера обнуляются и он не виден.
+- **Паузы.** Линия, заливка и маркер рисуются сплошными, пауза записи их не разрывает: окно данных `slopeRange` берётся по диапазону дистанций без учёта пауз, а при паузе маркер стоит на последней точке до неё.
 - **Зависимость от групп.** Без строк в `slope_groups` (например, источник импортирован до появления плагина или у него нет сенсора уклона) заливки нет.
 - **Прозрачное отверстие маркера.** Вырез делается в самом слое, поэтому отверстие прозрачно даже поверх заливки.
 - **Фиксированный размер.** Окно графика всегда равно размеру слоя в пикселях; охват по дистанции зависит от размера слоя и `geoZoom`.

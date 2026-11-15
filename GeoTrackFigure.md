@@ -4,7 +4,7 @@
 
 ## Full source with short explanations
 
-Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [GeoTrackFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoTrackFigure.java): the production code stays clean and the explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [GeoTrackFigure.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/geo/GeoTrackFigure.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official.geo;
@@ -27,20 +27,22 @@ import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
 import java.util.List;
 
-/* The "Track" figure: the GPS track line over the map. */
+/* The "Track" figure: the GPS track line on top of the map. */
 public class GeoTrackFigure extends Figure<GeoFigureContext> {
 
     /* Figure name (the type field in the figure JSON). */
     public static final String NAME = "track";
 
-    /* Localization key prefix. */
+    /* Prefix of the localization keys. */
     private static final String KEY = GeoMapIndicator.KEY + "." + NAME;
 
-    /* The figure's geo sensor; the track query returns the track points for a zoom level. */
+    /* Geo sensor of the figure; the track query returns the track points for the zoom. */
     private final GeoSensorProperty mGeoSensor = new GeoSensorProperty();
 
     {
         mGeoSensor.query("track")
+                /* A simplified copy of the track at the selected scale is needed, not only exact atoms. */
+                .anyLevel()
                 .where("zoom = {zoom}")
                 .orderBy("timeRaw")
                 .cache(DataCacheRule.byParams())
@@ -55,7 +57,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
         /* The default color is red (200, 0, 0). */
         mLine.getColor().setDefault(new Color(200, 0, 0));
         mLine.getColor().set(new Color(200, 0, 0));
-        /* Thickness 1..30, default 5. */
+        /* Thickness 1..30, 5 by default. */
         mLine.getThickness().setRange(1, 30);
         mLine.getThickness().setDefault(5);
         mLine.getThickness().set(5);
@@ -110,7 +112,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
             return;
         }
 
-        /* The nearest available zoom of the track data is used. */
+        /* The nearest available zoom of the track data is taken. */
         int actualZoom = ctx.position.approximateZoom(ctx.zoom.getLevel());
         DataParams params = DataParams.of("sensorId", ctx.position.sensorId)
                 .set("zoom", actualZoom);
@@ -125,7 +127,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
         float strokeWidth = (float) (ctx.line.thickness * ctx.scale);
         g.setStroke(buildStroke(strokeWidth, ctx.line.dashPattern));
 
-        /* With passedOnly the track stops at the current position: the last segment extends to the interpolated point. */
+        /* With passedOnly the track breaks off at the current position: the last segment extends to the interpolated point. */
         int upTo = points.size();
         Point2D.Double tail = null;
         if (ctx.passedOnly.value) {
@@ -133,10 +135,13 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
             int idx = lowerBoundByTimeRaw(points, rawTime);
             upTo = Math.min(idx + 1, points.size());
             GeoSensorAtom curr = points.get(Math.min(idx, points.size() - 1));
-            tail = ctx.toScreen(curr.calcLat(rawTime), curr.calcLon(rawTime));
+            /* The tail to the current position only if the next point continues the recording (no pause between them). */
+            if (idx + 1 < points.size() && curr.continuesWith(points.get(idx + 1))) {
+                tail = ctx.toScreen(curr.calcLat(rawTime), curr.calcLon(rawTime));
+            }
         }
 
-        /* A polyline made of segments between consecutive points. */
+        /* A polyline of segments between consecutive points. */
         int prevX = Integer.MIN_VALUE, prevY = Integer.MIN_VALUE;
         for (int i = 0; i < upTo; i++) {
             GeoSensorAtom p = points.get(i);
@@ -169,7 +174,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
         return Math.max(0, lo - 1);
     }
 
-    /* A stroke from the "length,gap,..." pattern; for an empty or invalid pattern, a solid line. */
+    /* A dash from the pattern "length,gap,..."; with an empty or wrong pattern, a solid line. */
     private static BasicStroke buildStroke(float width, String pattern) {
         if (pattern == null || pattern.isBlank()) {
             return new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
@@ -192,7 +197,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
         );
     }
 
-    /* Figure context: property values for the frame. */
+    /* Figure context: the property values on the frame. */
     public class TrackContext extends GeoFigureContext {
 
         public final GeoSensorProperty.GeoSensorContext position;
@@ -208,7 +213,7 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
     }
 
     @Override
-    /* Creates the context from the indicator context. */
+    /* Creating a context from the indicator context. */
     public GeoFigureContext createContext(IndicatorContext indCtx) {
         TrackContext ctx = new TrackContext((GeoMapIndicator.GeoMapContext) indCtx);
         return ctx;
@@ -219,20 +224,20 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
 
 ## Purpose
 
-`GeoTrackFigure` draws the GPS track line of the selected geo sensor on the map. It is one of the two figures that [GeoMapIndicator](GeoMapIndicator) adds by default. The line is configured like an ordinary line (color, thickness, style, pattern), and the "Passed only" flag leaves only the part of the track up to the current moment visible.
+`GeoTrackFigure` draws on the map the GPS track line of the selected geo sensor. It is one of the two figures that [GeoMapIndicator](GeoMapIndicator) adds by default. The line is configured as an ordinary line (color, thickness, style, pattern), and the "Passed only" flag leaves visible only the part of the track up to the current moment.
 
 ## How it works
 
-**Data.** `GeoSensorProperty` with the `track` query (`zoom = {zoom}`, sorted by `timeRaw`, cache for two parameter sets) returns a list of `GeoSensorAtom`. The query zoom is `ctx.position.approximateZoom(ctx.zoom.getLevel())`, which is the nearest available point set. If there are fewer than two points, `sensorId == 0`, or the indicator zoom is `null`, nothing is drawn. The current time is taken from `ctx.position.rawTime`.
+**Data.** `GeoSensorProperty` with the `track` query (`anyLevel()`, `zoom = {zoom}`, sorting by `timeRaw`, a cache for two parameter sets) returns a list of `GeoSensorAtom`. The `anyLevel()` call removes the restriction of the query to exact atoms: the track is read from simplified copies at the needed scale, and the level is chosen by the condition `zoom = {zoom}`. The query zoom is `ctx.position.approximateZoom(ctx.zoom.getLevel())`, that is, the nearest available set of points. If there are fewer than two points, `sensorId == 0` or the indicator zoom is `null`, nothing is drawn. The current time is taken from `ctx.position.rawTime`.
 
-**Settings.** Three properties are saved in the figure JSON: `Geo`, `line` and `passedOnly`. `line` is a `LineProperty` (default color (200, 0, 0), thickness 1..30 with a default of 5, style "Solid"). `passedOnly` is a `VisibleProperty`, off by default. The `Geo` property is not declared in `configureDisplay()`, so it does not appear as a separate row in the figure's settings list.
+**Settings.** Three properties saved in the figure JSON: `Geo`, `line` and `passedOnly`. `line` is a `LineProperty` (the default color is (200, 0, 0), thickness 1..30 with the default 5, style "Solid"). `passedOnly` is a `VisibleProperty`, off by default. The `Geo` property is not declared in `configureDisplay()`, so it is not shown as a separate row in the figure settings list.
 
-**Drawing.** The thickness is multiplied by the layer `scale`. The stroke is built from `dashPattern` with round caps and joins. Each point is converted by `toScreen(lat, lon)` ([GeoFigureContext](GeoFigureContext)) and rounded to whole pixels, then neighboring points are connected with `drawLine`. With `passedOnly` on, the points up to and including the current one are used, and the last segment goes to the interpolated position (`calcLat` / `calcLon`).
+**Drawing.** The thickness is multiplied by the `scale` of the layer. The dash is built from `dashPattern` with round caps and joins. Each point is converted by the method `toScreen(lat, lon)` ([GeoFigureContext](GeoFigureContext)) and reduced to whole pixels, then neighboring points are connected with `drawLine`. With `passedOnly` on, the points up to the current one inclusive are taken, and the last segment goes to the interpolated position (`calcLat` / `calcLon`), but only if the next point continues the same recording (`continuesWith`); in a recording pause and at the last point there is no "tail", the line ends at the last point before the pause. The polyline itself is not broken by pauses: neighboring track points are always connected.
 
 ## Features and limitations
 
-- The line is drawn as segments over integer coordinates: at very small scales the segments can turn into steps.
-- The whole track is traversed on every frame, with no clipping to the visible area; for long tracks the frame cost grows linearly.
-- The dash pattern accepts comma-separated numbers; any non-numeric or non-positive value gives a solid line.
-- The figure's `Geo` and the indicator's `Geo` are independent properties; each has its own selected source (in a template the source is picked again).
-- The order of figures in the list defines the drawing order: figures added later are drawn on top.
+- The line is drawn by segments over whole coordinates: at very small scales the segments can turn into steps.
+- The whole track is walked on every frame, without clipping by the visible area; for long tracks the cost of a frame grows linearly.
+- The dash pattern accepts numbers separated by commas; any non-numeric or non-positive value gives a solid line.
+- The `Geo` of the figure and the `Geo` of the indicator are independent properties; each has its own selected source (in a template the source is selected anew).
+- The order of figures in the list determines the drawing order: figures added later are drawn on top.

@@ -2,9 +2,9 @@
 
 [Up](Code) | [Previous](GeoMapIndicator) | [Next](RectangleIndicator) | [Русский](RU-CompassIndicator)
 
-## Full source with short comments
+## Full source with short explanations
 
-Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [CompassIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/CompassIndicator.java): production code stays clean, and the explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [CompassIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/CompassIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
@@ -32,7 +32,7 @@ public class CompassIndicator extends Indicator {
     /* Indicator name; the full layer name in JSON: com.velitask.plagin.official.compass. */
     public static final String NAME = "compass";
 
-    /* Prefix of the indicator's localization keys. */
+    /* Prefix of the indicator localization keys. */
     private static final String KEY = _KEY + "." + NAME;
 
     /* Geo sensor: the direction of movement is taken from it. */
@@ -46,7 +46,7 @@ public class CompassIndicator extends Indicator {
             localized(KEY + "." + BODY_COLOR + ".title")
     );
 
-    /* Color of the ring and tick marks (white by default). */
+    /* Ring and tick color (white by default). */
     private static final String RING_COLOR = "ringColor";
     private final ColorProperty mRingColor = new ColorProperty(
             Color.WHITE,
@@ -70,8 +70,8 @@ public class CompassIndicator extends Indicator {
             localized(KEY + "." + NEEDLE_SOUTH_COLOR + ".title")
     );
 
-    /* SVG of the compass rose: the property colors are applied to elements by CSS selectors. */
-    /* This property is not saved to JSON and is not shown in the panel. */
+    /* SVG of the compass rose: the property colors are substituted into the elements by CSS selectors. */
+    /* This property is not saved in JSON and is not visible in the panel. */
     private final SvgProperty mCompassSvg = new SvgProperty("CompassSvg", "svg/compass.svg")
             .bind(".body", "fill", mBodyColor)
             .bind(".ring", "stroke", mRingColor)
@@ -143,20 +143,20 @@ public class CompassIndicator extends Indicator {
     }
 
     @Override
-    /* Rendering of a single frame. */
+    /* Rendering of one frame. */
     public void render(IndicatorContext indicatorContext) {
         CompassContext ctx = (CompassContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Without data the needle points north (bearing 0). */
-        double bearing = 0;
+        /* No atom (outside the recording or in a pause): the compass is not drawn. */
         GeoSensorAtom atom = ctx.geoSensor.queryAtom();
-        if (atom != null) {
-            /* The bearing is calculated from the coordinate increments and the latitude. */
-            bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
+        if (atom == null) {
+            return;
         }
+        /* The bearing is calculated from the coordinate increment and the latitude. */
+        double bearing = Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat);
 
-        /* The compass is square and is centered in the layer. */
+        /* The compass is square and centered in the layer. */
         int size = Math.min(ctx.width, ctx.height);
         int x = (ctx.width - size) / 2;
         int y = (ctx.height - size) / 2;
@@ -165,7 +165,7 @@ public class CompassIndicator extends Indicator {
         ctx.compassSvg.render(g, x, y, size, size, bearing);
     }
 
-    /* Snapshot of the property values for a single frame. */
+    /* Snapshot of the property values for one frame. */
     public class CompassContext extends IndicatorContext {
 
         public final GeoSensorProperty.GeoSensorContext geoSensor;
@@ -189,26 +189,26 @@ public class CompassIndicator extends Indicator {
 
 ## Purpose
 
-`CompassIndicator` draws a round compass rose that rotates according to the bearing of movement. The bearing is calculated from GPS data; the colors of the body, the ring, and the two halves of the needle are configurable.
+`CompassIndicator` draws a round compass rose that rotates by the bearing of movement. The bearing is calculated from GPS data; the colors of the body, the ring and the two halves of the needle are configurable.
 
 ## How it works
 
-**Data.** A `GeoSensorAtom` is requested through `GeoSensorProperty` (`ctx.geoSensor.queryAtom()`). The bearing is calculated as `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)` - from the coordinate increments relative to the previous point and from the current latitude. If there is no atom, the bearing is 0 (the needle points north).
+**Data.** A `GeoSensorAtom` is requested through `GeoSensorProperty` (`ctx.geoSensor.queryAtom()`). The bearing is calculated as `Coordinates.bearing(atom.latDelta, atom.lonDelta, atom.lat)`: from the coordinate increments relative to the previous point and from the current latitude. The atom is taken exact (the level of the geo sensor with the original coordinates, not a simplified copy of the track). If there is no atom, `render` returns immediately and the compass is not drawn.
 
 **Settings.** Five properties in the order of `defineProperties()`:
 
-- `Geo` - `GeoSensorProperty`;
-- `bodyColor` - `ColorProperty`, `223344` by default;
-- `ringColor` - `ColorProperty`, white by default;
-- `needleNorthColor` - `ColorProperty`, `CC3333` by default;
-- `needleSouthColor` - `ColorProperty`, `DDDDDD` by default.
+- `Geo`: `GeoSensorProperty`;
+- `bodyColor`: `ColorProperty`, `223344` by default;
+- `ringColor`: `ColorProperty`, white by default;
+- `needleNorthColor`: `ColorProperty`, `CC3333` by default;
+- `needleSouthColor`: `ColorProperty`, `DDDDDD` by default.
 
-All four colors are shown in the `PropertyGroup.APPEARANCE` group. Skins: `dark` and `brass` change all four colors. The `SvgProperty` with the compass graphics (`svg/compass.svg`) is not part of `defineProperties()`: it is not saved and is not shown in the panel. Its selectors tie the properties to the SVG: `.body` (fill) <- `bodyColor`, `.ring` and `.tick` (stroke) <- `ringColor`, `.needle-n` (fill) <- `needleNorthColor`, `.needle-s` (fill) <- `needleSouthColor`.
+All four colors are shown in the `PropertyGroup.APPEARANCE` group. Skins: `dark` and `brass` change all four colors. The `SvgProperty` with the compass graphics (`svg/compass.svg`) is not part of `defineProperties()`: it is not saved and is not visible in the panel. Its selectors bind the properties to the SVG: `.body` (fill) from `bodyColor`, `.ring` and `.tick` (stroke) from `ringColor`, `.needle-n` (fill) from `needleNorthColor`, `.needle-s` (fill) from `needleSouthColor`.
 
-**Rendering.** The side of the square is `size = min(width, height)`; the square is centered in the layer. The SVG is drawn with `ctx.compassSvg.render(g, x, y, size, size, bearing)`, rotated by the bearing.
+**Drawing.** The side of the square is `size = min(width, height)`; the square is centered in the layer. The SVG is drawn by the method `ctx.compassSvg.render(g, x, y, size, size, bearing)` with a rotation by the bearing.
 
 ## Features and limitations
 
-- **Without GPS data** the indicator is still drawn, and the needle points north.
-- **The bearing comes from movement, not from the magnetic field**: it is calculated from the increments of GPS coordinates, not from a compass sensor.
+- **Without GPS data** (outside the recording, and also in a recording pause: `queryAtom()` returns `null` in a pause) the compass is not drawn: the layer is empty. Previously in this case the needle pointed north.
+- **The bearing is from movement, not from the magnetic field**: it is calculated from the GPS coordinate increments, not from a compass sensor.
 - **The layer does not have to be square**: the compass is always fitted to the smaller side and centered.

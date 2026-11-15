@@ -99,12 +99,16 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
             return;
         }
 
-        GeoSensorAtom atom = ctx.position.queryAtom();
+        /* Атом на время кадра; в паузе записи - последний атом до паузы. */
+        GeoSensorAtom atom = ctx.position.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
 
-        Point2D.Double pt = ctx.toScreen(atom.lat, atom.lon);
+        /* Координаты интерполируются на время кадра. */
+        double lat = atom.calcLat(ctx.position.rawTime);
+        double lon = atom.calcLon(ctx.position.rawTime);
+        Point2D.Double pt = ctx.toScreen(lat, lon);
         int cx = (int) pt.x;
         int cy = (int) pt.y;
 
@@ -155,15 +159,15 @@ public class GeoPositionFigure extends Figure<GeoFigureContext> {
 
 ## Как работает
 
-**Данные.** Из `GeoSensorProperty` через `ctx.position.queryAtom()` читается `GeoSensorAtom` текущего момента. Если зум индикатора `null`, `sensorId == 0` или атома нет, фигура ничего не рисует. Широта и долгота берутся напрямую из `atom.lat` и `atom.lon`.
+**Данные.** Из `GeoSensorProperty` через `ctx.position.queryAtomOrBefore()` читается `GeoSensorAtom` текущего момента: атом, покрывающий время кадра, а в паузе записи (стоянка, автопауза прибора) — последний атом до паузы, поэтому маркер не пропадает и стоит на последней точке до паузы. Если зум индикатора `null`, `sensorId == 0` или атома нет (вне записи), фигура ничего не рисует. Широта и долгота вычисляются как `atom.calcLat(rawTime)` и `atom.calcLon(rawTime)` — интерполяция внутри окна атома на время кадра.
 
 **Настройки.** Четыре свойства в JSON фигуры: `Geo`, `fillColor` (синий (0, 0, 200)), `borderColor` (белый) и `size` (`SizeProperty`, диапазон 4..100, по умолчанию 30). Цвета читаются как `mFillColor.get(indCtx)`, размер — как `mSize.get(indCtx)`.
 
-**Рисование.** `toScreen(atom.lat, atom.lon)` ([GeoFigureContext](RU-GeoFigureContext)) даёт центр маркера. Диаметр равен `size × scale` (не меньше 1 пикселя). Сначала `fillOval` закрашивает круг, затем `drawOval` рисует обводку толщиной `max(1, 2 × scale)`.
+**Рисование.** `toScreen(lat, lon)` с интерполированными координатами ([GeoFigureContext](RU-GeoFigureContext)) даёт центр маркера. Диаметр равен `size × scale` (не меньше 1 пикселя). Сначала `fillOval` закрашивает круг, затем `drawOval` рисует обводку толщиной `max(1, 2 × scale)`.
 
 ## Особенности и ограничения
 
 - Маркер — всегда круг; поворот карты на него не действует, он не показывает направление движения.
-- Координаты берутся из атома без интерполяции по `rawTime`, тогда как центр карты в [GeoMapIndicator](RU-GeoMapIndicator) вычисляется по `calcLat` / `calcLon`. Если точки трека разрежены, маркер может чуть отставать от центра карты между точками.
+- Координаты маркера интерполируются по `rawTime` так же, как центр карты в [GeoMapIndicator](RU-GeoMapIndicator) (`calcLat` / `calcLon`), поэтому маркер не отстаёт от центра между точками трека.
 - Маркер не обрезается скруглением рамки карты: он рисуется после индикатора, поверх рамки.
 - Свойство `Geo` не объявлено в `configureDisplay()`, поэтому в списке настроек фигуры отдельной строкой не выводится.

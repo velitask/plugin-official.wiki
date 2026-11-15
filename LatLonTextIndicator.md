@@ -2,7 +2,7 @@
 
 [Up](Code) | [Previous](FileExtensionIndicator) | [Next](GeoMapIndicator) | [Русский](RU-LatLonTextIndicator)
 
-## Full source with brief notes
+## Full source with short explanations
 
 Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [LatLonTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/LatLonTextIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
@@ -33,10 +33,10 @@ import org.abricos.core.state.maket.VerticalAlign;
 /* Text with the latitude and longitude of the current track point in one of three formats. */
 public class LatLonTextIndicator extends Indicator {
 
-    /* Stable indicator name in the layer JSON. Must not be changed without a migration. */
+    /* Stable indicator name in the layer JSON. It must not be changed without a migration. */
     public static final String NAME = "latLonText";
 
-    /* Localization key prefix: Plugin.Indicator.latLonText. */
+    /* Prefix of the localization keys: Plugin.Indicator.latLonText. */
     private static final String KEY = _KEY + "." + NAME;
 
     /* Output formats. JSON stores the index (ordinal): 0, 1, 2. */
@@ -67,7 +67,7 @@ public class LatLonTextIndicator extends Indicator {
             return localized(KEY + ".displayType.title");
         }
 
-        /* Labels of the choice items, the order matches DisplayType. */
+        /* Captions of the choice items, the order matches DisplayType. */
         @Override
         protected String[] defineTitles() {
             return new String[]{
@@ -78,10 +78,10 @@ public class LatLonTextIndicator extends Indicator {
         }
     };
 
-    /* Number of decimal places (JSON key "precision"), range 0..12. */
+    /* Number of digits after the decimal point (JSON key "precision"), range 0..12. */
     private final IntegerProperty mPrecision = new IntegerProperty() {
         {
-            /* The range limits values set through the UI or set(); it is not checked when loading from JSON. */
+            /* The range limits values set through the interface or set(); it is not checked when loading from JSON. */
             setRange(0, 12);
         }
 
@@ -90,7 +90,7 @@ public class LatLonTextIndicator extends Indicator {
             return "precision";
         }
 
-        /* Default value 7. In the saved JSON, before the first change the value key may be absent. */
+        /* The default value is 7. In the saved JSON, before the first change the key value may be missing. */
         @Override
         public Integer getDefault() {
             return 7;
@@ -122,7 +122,7 @@ public class LatLonTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /* Default maket: layer 800 x 80, bottom/center alignment, margins (left, top, right, bottom) = null, null, 50, null. */
+    /* Default maket: layer 800 x 80, aligned bottom/center, margins (left, top, right, bottom) = null, null, 50, null. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.BOTTOM);
@@ -131,7 +131,7 @@ public class LatLonTextIndicator extends Indicator {
         maket.setLayerSize(800d, 80d);
     }
 
-    /* Property order = order in the settings panel and in JSON. */
+    /* Order of properties = order in the settings panel and in JSON. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -143,7 +143,7 @@ public class LatLonTextIndicator extends Indicator {
         };
     }
 
-    /* Alignment, format, and precision are in the "Appearance" group. */
+    /* The alignment, the format and the precision are in the "Appearance" group. */
     @Override
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
@@ -151,19 +151,19 @@ public class LatLonTextIndicator extends Indicator {
         config.set(mPrecision, PropertyGroup.APPEARANCE);
     }
 
-    /* Drawing: geo sensor atom, coordinate formatting, text output. */
+    /* Drawing: the geo sensor atom, formatting the coordinates, text output. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         LatLonTextContext ctx = (LatLonTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* The atom for the frame time. No data: the frame is not drawn. */
-        GeoSensorAtom atom = ctx.geo.queryAtom();
+        /* The atom for the frame time; in a recording pause, the last atom before the pause. No data: the frame is not drawn. */
+        GeoSensorAtom atom = ctx.geo.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
 
-        /* Latitude and longitude, linearly interpolated to the frame time inside the atom window. */
+        /* The latitude and the longitude linearly interpolated to the frame time inside the atom window. */
         double lat = atom.calcLat(ctx.geo.rawTime);
         double lon = atom.calcLon(ctx.geo.rawTime);
 
@@ -195,14 +195,14 @@ public class LatLonTextIndicator extends Indicator {
         };
     }
 
-    /* Form "55.7558000, 37.6173000": a sign for negative values, a decimal point (Locale.US). */
+    /* The form "55.7558000, 37.6173000": a sign for negative values, a decimal point (Locale.US). */
     private static String formatDecimal(double lat, double lon, int precision) {
         int p = Math.max(0, precision);
         String fmt = "%." + p + "f, %." + p + "f";
         return String.format(Locale.US, fmt, lat, lon);
     }
 
-    /* Form "55.7558000°N, 37.6173000°E": the absolute value and the letter of the compass side. */
+    /* The form "55.7558000°N, 37.6173000°E": the absolute value and a compass-direction letter. */
     private static String formatDecimalNSEW(double lat, double lon, int precision) {
         int p = Math.max(0, precision);
         String fmt = "%." + p + "f°%s, %." + p + "f°%s";
@@ -211,12 +211,12 @@ public class LatLonTextIndicator extends Indicator {
                 Math.abs(lon), lon >= 0 ? "E" : "W");
     }
 
-    /* Degrees-minutes-seconds; the number of decimals in seconds is fixed (2), precision is ignored. */
+    /* Degrees-minutes-seconds; the number of digits of the seconds is fixed (2), precision is not taken into account. */
     private static String formatDMS(double lat, double lon) {
         return toDMS(lat, "N", "S") + ", " + toDMS(lon, "E", "W");
     }
 
-    /* Form 55°45'20.88"N: seconds with two decimals and leading zeros. */
+    /* The form 55°45'20.88"N: seconds with two decimal places and leading zeros. */
     private static String toDMS(double v, String pos, String neg) {
         double abs = Math.abs(v);
         int deg = (int) abs;
@@ -227,7 +227,7 @@ public class LatLonTextIndicator extends Indicator {
                 deg, min, sec, v >= 0 ? pos : neg);
     }
 
-    /* Frame context: property values at the moment of the frame being drawn. */
+    /* Frame context: the property values at the moment of the frame being drawn. */
     public class LatLonTextContext extends IndicatorContext {
 
         public final GeoSensorProperty.GeoSensorContext geo;
@@ -236,7 +236,7 @@ public class LatLonTextIndicator extends Indicator {
         public final ArrayProperty<DisplayType>.ArrayContext displayType;
         public final IntegerProperty.IntegerContext precision;
 
-        /* Property contexts are created per frame (createContext(frame)). */
+        /* The property contexts are created per frame (createContext(frame)). */
         public LatLonTextContext(FrameContext frame) {
             super(frame);
             geo = mGeo.createContext(frame);
@@ -257,37 +257,37 @@ public class LatLonTextIndicator extends Indicator {
 
 ## Purpose
 
-`LatLonTextIndicator` outputs the geographic coordinates of the current track point as text. Three formats are supported: signed decimal, decimal with compass letters, and degrees-minutes-seconds. For the decimal formats, the number of decimal places is configurable.
+`LatLonTextIndicator` outputs the geographic coordinates of the current track point as text. Three formats are supported: signed decimal, decimal with compass-direction letters, and degrees-minutes-seconds. For the decimal formats the number of digits after the decimal point is configurable.
 
 ## How it works
 
-**Data.** `GeoSensorProperty` (JSON key `Geo`) provides `ctx.geo`. `render` calls `ctx.geo.queryAtom()`; if there is no atom, the layer is not drawn. Latitude and longitude are computed as `atom.calcLat(ctx.geo.rawTime)` and `atom.calcLon(ctx.geo.rawTime)`: linear interpolation inside the atom window, with values in decimal degrees.
+**Data.** `GeoSensorProperty` (JSON key `Geo`) provides `ctx.geo`. `render` calls `ctx.geo.queryAtomOrBefore()`: the atom that covers the frame time, and in a recording pause the last atom before the pause (the coordinates stay at the last point before the pause). The atom is taken exact, not a simplified copy of the track from a small scale. If there is no atom (outside the recording), the layer is not drawn. The latitude and the longitude are calculated as `atom.calcLat(ctx.geo.rawTime)` and `atom.calcLon(ctx.geo.rawTime)`: a linear interpolation inside the atom window, the values in decimal degrees.
 
 **Settings.** Five properties in the order `Geo`, `font`, `textAlign`, `displayType`, `precision`.
 
-- `font` is a `FontColorProperty`, size 48, white color.
-- `textAlign` is a `TextAlignProperty`, `CENTER` by default.
-- `displayType` is an `EnumArrayProperty<DisplayType>` ("Format"): `DECIMAL` (0), `DECIMAL_NSEW` (1), `DMS` (2); `DECIMAL` by default.
-- `precision` is an `IntegerProperty` ("Decimal places") with a range of 0-12 and a default value of 7. The live state of the property is created empty, and the value 7 is returned by `getDefault()` until the user selects anything.
+- `font`: `FontColorProperty`, size 48, white color.
+- `textAlign`: `TextAlignProperty`, `CENTER` by default.
+- `displayType`: `EnumArrayProperty<DisplayType>` ("Format"): `DECIMAL` (0), `DECIMAL_NSEW` (1), `DMS` (2); `DECIMAL` by default.
+- `precision`: `IntegerProperty` ("Decimal places") with the range 0-12 and the default value 7. The live state of the property is created empty, and the value 7 is returned by `getDefault()` until the user selects anything.
 
-In `configureDisplay()`, the alignment, format, and number of decimal places are moved to the "Appearance" group.
+In `configureDisplay()` the alignment, the format and the number of digits are moved into the "Appearance" group.
 
-**Formatting.** The text is produced by the methods `formatDecimal`, `formatDecimalNSEW`, and `formatDMS` with `Locale.US`, so the separator is always a dot.
+**Formatting.** The text is built by the methods `formatDecimal`, `formatDecimalNSEW` and `formatDMS` with `Locale.US`, so the separator is always a dot.
 
 | Format | Example | `precision` taken into account |
 |---|---|---|
 | `DECIMAL` | `55.7558000, 37.6173000` | yes |
 | `DECIMAL_NSEW` | `55.7558000°N, 37.6173000°E` | yes |
-| `DMS` | `55°45'20.88"N, 37°37'02.28"E` | no, seconds always have two decimals |
+| `DMS` | `55°45'20.88"N, 37°37'02.28"E` | no, seconds are always with two decimal places |
 
-In the `DECIMAL_NSEW` and `DMS` formats, the sign of the coordinate is replaced by the letters `N`/`S` (latitude) and `E`/`W` (longitude).
+The sign of the coordinate in the `DECIMAL_NSEW` and `DMS` formats is replaced with the letters `N`/`S` (latitude) and `E`/`W` (longitude).
 
-**Drawing.** Anti-aliasing is turned on, the font is taken with `ctx.scale` applied, the color is set, and the text is output through `ctx.textAlign.drawText(...)`.
+**Drawing.** Antialiasing is turned on, the font is taken with `ctx.scale` applied, the color is set and the text is output through `ctx.textAlign.drawText(...)`.
 
-## Notes and limitations
+## Features and limitations
 
-- If there is no data on the frame, the layer is empty.
-- The indicator has no text template or units setting: the order "latitude, longitude" and the `, ` separator are fixed in the code.
-- In the `DMS` format, the `precision` setting is ignored.
-- The `precision` range (0-12) is checked when a value is set in the UI; a value read from JSON is not brought into the range. In the format, `max(0, precision)` is handled.
-- The property names (`Geo`, `font`, `textAlign`, `displayType`, `precision`) are part of the saved format: renaming breaks loading of projects.
+- Outside the recording the layer is empty; in a recording pause the coordinates of the last point before the pause are shown.
+- The indicator has no text template and no units setting: the order "latitude, longitude" and the separator `, ` are fixed in the code.
+- In the `DMS` format the `precision` setting is ignored.
+- The range of `precision` (0-12) is checked when the value is set in the interface; a value read from JSON is not brought into the range. The format handles `max(0, precision)`.
+- The property names (`Geo`, `font`, `textAlign`, `displayType`, `precision`) are part of the saved format: renaming breaks the loading of projects.

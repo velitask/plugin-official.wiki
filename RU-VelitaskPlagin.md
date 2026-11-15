@@ -9,6 +9,15 @@
 ```java
 package com.velitask.plugin.official;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+import com.velitask.plugin.official.previews.AudioPreviewGenerator;
+import com.velitask.plugin.official.previews.GeoPreviewGenerator;
+import com.velitask.plugin.official.previews.ImagePreviewGenerator;
+import com.velitask.plugin.official.previews.VideoPreviewGenerator;
+import com.velitask.plugin.official.processing.BuiltinScenarios;
 import com.velitask.plugin.official.slope.SlopeDetector;
 import com.velitask.plugin.official.slope.SlopeGroup;
 import com.velitask.plugin.official.slope.SlopeGroupAtom;
@@ -19,14 +28,21 @@ import com.velitask.sdk.SensorType;
 import com.velitask.sdk.data.ISensor;
 import com.velitask.sdk.data.SlopeSensorAtom;
 import com.velitask.sdk.db.PluginDatabase;
-import java.util.ArrayList;
-import java.util.List;
+import com.velitask.sdk.preview.IPreviewGeneratorProvider;
+import com.velitask.sdk.preview.PreviewGenerator;
+import com.velitask.sdk.scenario.IImportStep;
+import com.velitask.sdk.scenario.IScenarioProvider;
+import com.velitask.sdk.scenario.ImportPlan;
 
 /*
- * Точка входа плагина plugin-official: регистрирует 26 встроенных индикаторов
- * и при импорте source считает slope-группы для БД плагина.
+ * Точка входа плагина plugin-official: регистрирует 38 встроенных индикаторов,
+ * этапы и планы импорта, генераторы превью и при импорте source считает
+ * slope-группы для БД плагина.
  */
-public class VelitaskPlagin implements IPlagin {
+public class VelitaskPlagin implements IPlagin, IScenarioProvider, IPreviewGeneratorProvider {
+
+    /* UID вынесен в константу, чтобы им пользовались и другие классы плагина. */
+    public static final String UID = "com.velitask.plagin.official";
 
     /*
      * Стабильный UID плагина: по нему плагин опознаётся в проектах, реестре,
@@ -34,13 +50,13 @@ public class VelitaskPlagin implements IPlagin {
      */
     @Override
     public String getUID() {
-        return "com.velitask.plagin.official";
+        return UID;
     }
 
     /* Версия плагина для журнала и панели плагинов; к версии схемы БД отношения не имеет. */
     @Override
     public String getVersion() {
-        return "1.0.2";
+        return "1.1.0";
     }
 
     /*
@@ -59,7 +75,7 @@ public class VelitaskPlagin implements IPlagin {
     }
 
     /*
-     * Все 26 индикаторов в порядке показа в списке выбора: медиа, слайдер, данные
+     * Все 38 индикаторов в порядке показа в списке выбора: медиа, слайдер, данные
      * датчиков, графики, текстовые, карта и компас, затем фигуры.
      */
     @Override
@@ -78,6 +94,18 @@ public class VelitaskPlagin implements IPlagin {
             new TemperatureTextIndicator(),
             new HeartTextIndicator(),
             new PowerTextIndicator(),
+            new BalanceTextIndicator(),
+            new GearsTextIndicator(),
+            new GradeTextIndicator(),
+            new GForceIndicator(),
+            new GForceTextIndicator(),
+            new AccelerometerTextIndicator(),
+            new GyroscopeTextIndicator(),
+            new OrientationTextIndicator(),
+            new AttitudeTextIndicator(),
+            new PedalEfficiencyTextIndicator(),
+            new PedalSmoothnessTextIndicator(),
+            new PedalDynamicsTextIndicator(),
             new LapTextIndicator(),
             new SpeedTextIndicator(),
             new CadenceTextIndicator(),
@@ -92,6 +120,28 @@ public class VelitaskPlagin implements IPlagin {
             new EllipseIndicator(),
             new LineIndicator()
         };
+    }
+
+    /* Этапы импорта плагина (паузы, фильтры, сжатие): список собирает BuiltinScenarios. */
+    @Override
+    public List<Supplier<? extends IImportStep<?>>> defineImportSteps() {
+        return BuiltinScenarios.steps();
+    }
+
+    /* Планы импорта: свой набор этапов для каждого вида источника. */
+    @Override
+    public List<ImportPlan> defineImportPlans() {
+        return BuiltinScenarios.plans();
+    }
+
+    /* Генераторы превью: видео, картинки, звук и геотрек. */
+    @Override
+    public List<PreviewGenerator> definePreviewGenerators() {
+        return List.of(
+                new VideoPreviewGenerator(),
+                new ImagePreviewGenerator(),
+                new AudioPreviewGenerator(),
+                new GeoPreviewGenerator());
     }
 
     /*
@@ -127,7 +177,7 @@ public class VelitaskPlagin implements IPlagin {
 
         /*
          * Все slope-атомы сенсора по возрастанию timeRaw. Нужен прямой SQL:
-         * поля slopeType и slopePercent недоступны через стандартные обёртки SDK.
+         * поля slopeType, slopePercent и segmentStart недоступны через стандартные обёртки SDK.
          */
         List<SlopeSensorAtom> atoms = db.queryList(
                 "SELECT data_id AS id, measureIndex AS \"index\","
@@ -135,7 +185,7 @@ public class VelitaskPlagin implements IPlagin {
                 + "       distance, distanceDelta, distanceSlope,"
                 + "       elevation, elevationDelta,"
                 + "       eleUp, eleUpDelta, eleDown, eleDownDelta,"
-                + "       slopeType, slopePercent"
+                + "       slopeType, slopePercent, segmentStart"
                 + " FROM sensors_slope_data"
                 + " WHERE sensor_id = ?"
                 + " ORDER BY timeRaw",
@@ -200,22 +250,26 @@ public class VelitaskPlagin implements IPlagin {
 
 ## Назначение
 
-`VelitaskPlagin` — точка входа плагина plugin-official. Он реализует контракт `IPlagin`: задаёт UID и версию, объявляет русскую локаль, регистрирует 26 встроенных индикаторов и при импорте source со slope-сенсором вычисляет slope-группы (подъёмы, спуски, равнины) для собственной БД плагина.
+`VelitaskPlagin` — точка входа плагина plugin-official. Он реализует контракт `IPlagin`: задаёт UID и версию, объявляет русскую локаль, регистрирует 38 встроенных индикаторов, этапы и планы импорта данных, генераторы превью и при импорте source со slope-сенсором вычисляет slope-группы (подъёмы, спуски, равнины) для собственной БД плагина.
 
 Каждый зарегистрированный индикатор имеет свои страницы: разбор кода — в оглавлении [RU-Code](RU-Code), описание и настройки — в обзоре [RU-Indicators](RU-Indicators).
 
 ## Как работает
 
-**Регистрация и идентификация.** `getUID()` возвращает стабильный идентификатор `com.velitask.plagin.official`: он записан в сохранённых проектах, реестре плагинов, метаданных БД и ключах локализации, поэтому менять его нельзя. `getVersion()` возвращает `1.0.2` — это строка для журнала и панели плагинов, с версией схемы БД она не связана. `defineIndicators()` вызывается один раз при загрузке плагина и возвращает 26 индикаторов; порядок массива сохраняется в списке выбора.
+**Регистрация и идентификация.** `getUID()` возвращает стабильный идентификатор `com.velitask.plagin.official`: он записан в сохранённых проектах, реестре плагинов, метаданных БД и ключах локализации, поэтому менять его нельзя. `getVersion()` возвращает `1.1.0` — это строка для журнала и панели плагинов, с версией схемы БД она не связана. `defineIndicators()` вызывается один раз при загрузке плагина и возвращает 38 индикаторов; порядок массива сохраняется в списке выбора. Константа `UID` публична, чтобы другие классы плагина могли сослаться на идентификатор.
+
+**Сценарии импорта.** Класс дополнительно реализует `IScenarioProvider`. `defineImportSteps()` возвращает фабрики 26 этапов (паузы, фильтры, сжатие данных), `defineImportPlans()` — 7 планов импорта: GPX, FIT, TCX, TMG, GoPro, DJI и DJI SRT; оба списка собирает `BuiltinScenarios`. План задаёт для каждого вида источника, какие этапы и с какими значениями применяются к каждому сенсору. Этапы и планы появились в версии 1.1.0.
+
+**Превью.** Класс реализует `IPreviewGeneratorProvider`: `definePreviewGenerators()` возвращает четыре генератора миниатюр — `VideoPreviewGenerator`, `ImagePreviewGenerator`, `AudioPreviewGenerator` и `GeoPreviewGenerator`. Прежние шаблоны миниатюр `thumbnail-*.vttp` из ресурсов удалены.
 
 **Локализация.** `defineAdditionLocales()` возвращает `"ru"`: русские строки загружаются независимо от языка интерфейса. Файлы строк лежат в папке `localization/` ресурсов плагина, приложение находит их по этому пути, отдельный атрибут манифеста не нужен (подробнее — [RU-Resources](RU-Resources)).
 
-**БД плагина.** `getDbVersion()` возвращает `1`. Метод `getMinSupportedDbVersion()` не переопределён, действует значение по умолчанию `1` (поддерживаются все сохранённые версии). Файл [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql) — полный слепок схемы текущей версии. Если в проекте для плагина нет сохранённой версии, выполняется только `create.sql`, и версия записывается равной `getDbVersion()`. Если сохранена более старая версия, по порядку выполняются `upgrade-(old+1)` … `upgrade-getDbVersion()`, каждый шаг в своей транзакции; сейчас таких файлов нет. Выпущенный `upgrade-N.sql` не правится: любое изменение схемы получает новый номер. Если базу не удалось привести к нужной версии, плагин отключается от проекта, проект открывается без него, запись попадает в журнал приложения, а попытка повторяется при следующем открытии. Таблицы плагина: `slope_groups` (агрегаты участков по `sensor_id`) и `slope_atom_groups` (связь `atom_id` — `group_id`).
+**БД плагина.** `getDbVersion()` возвращает `1`. Метод `getMinSupportedDbVersion()` не переопределён, действует значение по умолчанию `1` (поддерживаются все сохранённые версии). Файл [`sql/setup/create.sql`](https://github.com/velitask/plugin-official/blob/main/src/main/resources/sql/setup/create.sql) — полный слепок схемы текущей версии. Если в проекте для плагина нет сохранённой версии, выполняется только `create.sql`, и версия записывается равной `getDbVersion()`. Если сохранена более старая версия, по порядку выполняются `upgrade-(old+1)` … `upgrade-getDbVersion()`, каждый шаг в своей транзакции; сейчас таких файлов нет. С версии 1.0.2 схема БД не менялась: `getDbVersion()` по-прежнему `1`. Выпущенный `upgrade-N.sql` не правится: любое изменение схемы получает новый номер. Если базу не удалось привести к нужной версии, плагин отключается от проекта, проект открывается без него, запись попадает в журнал приложения, а попытка повторяется при следующем открытии. Таблицы плагина: `slope_groups` (агрегаты участков по `sensor_id`) и `slope_atom_groups` (связь `atom_id` — `group_id`).
 
 **Аналитика уклона при импорте.** Хук `onSourceImported(source, db)` вызывается после импорта каждого source. Если slope-сенсора нет, метод сразу выходит. Иначе он:
 
 1. удаляет прежние группы и связи этого `sensor_id` (повторный импорт даёт тот же результат);
-2. читает slope-атомы из `sensors_slope_data` прямым SQL, потому что нужны поля `slopeType` и `slopePercent`;
+2. читает slope-атомы из `sensors_slope_data` прямым SQL, потому что нужны поля `slopeType`, `slopePercent` и `segmentStart` (признак начала отрезка записи: по нему `SlopeDetector` не склеивает группу через паузу);
 3. пропускает атомы через [`SlopeDetector`](RU-SlopeDetector), который собирает их в группы;
 4. для каждой группы строит сводную запись [`SlopeGroupAtom`](RU-SlopeGroupAtom) (метод `buildAtom` класса [`SlopeGroup`](RU-SlopeGroup)), вставляет её в `slope_groups` и читает присвоенный `id`;
 5. одним `batchInsert` записывает связи атом — группа в `slope_atom_groups`.

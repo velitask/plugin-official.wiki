@@ -4,7 +4,7 @@
 
 ## Full source with short explanations
 
-Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not stored in the working file [SlopeChartIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/SlopeChartIndicator.java): the production code stays clean, and the explanations live in the wiki.
+Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [SlopeChartIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/SlopeChartIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
 ```java
 package com.velitask.plugin.official;
@@ -19,7 +19,6 @@ import com.velitask.sdk.data.SlopeSensorAtom;
 import com.velitask.sdk.db.DataCacheRule;
 import com.velitask.sdk.db.DataParams;
 import com.velitask.sdk.db.PluginDatabase;
-import com.velitask.sdk.db.SensorDataManager;
 import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.DisplayHint;
@@ -41,27 +40,27 @@ import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 import org.abricos.geo.GeoUtils;
 
-/* The "Elevation Chart" indicator: the elevation profile around the current position, a colored fill of the sections and a marker. */
+/* The "Elevation Chart" indicator: the elevation profile around the current position, the colored fill of sections and a marker. */
 public class SlopeChartIndicator extends Indicator {
 
-    /* Stable name of the indicator in the layer JSON. It must not be changed without a migration. */
+    /* Stable indicator name in the layer JSON. It must not be changed without a migration. */
     public static final String NAME = "slopeChart";
 
     /* Prefix of the localization keys: Plugin.Indicator.slopeChart. */
     private static final String KEY = _KEY + "." + NAME;
 
-    /* Minimum X step (in pixels) between line points: closer atoms are merged into one segment. */
+    /* Minimal step along X (in pixels) between line points: atoms closer than that are merged into one segment. */
     private static final int MIN_PX_BETWEEN_POINTS = 5;
 
-    /* Fill color of flat sections (JSON "fillPlain"), white by default. Its alpha is replaced by "Fill transparency". */
+    /* Fill color of flat sections (JSON "fillPlain"), white by default. Its alpha is replaced with "Fill transparency". */
     private final ColorProperty mFillPlain = new ColorProperty(
             Color.WHITE, "fillPlain", localized(KEY + ".fillPlain.title"));
 
-    /* Fill color of uphills (JSON "fillUp"), red by default. */
+    /* Fill color of climbs (JSON "fillUp"), red by default. */
     private final ColorProperty mFillUp = new ColorProperty(
             Color.RED, "fillUp", localized(KEY + ".fillUp.title"));
 
-    /* Fill color of downhills (JSON "fillDown"), green by default. */
+    /* Fill color of descents (JSON "fillDown"), green by default. */
     private final ColorProperty mFillDown = new ColorProperty(
             Color.GREEN, "fillDown", localized(KEY + ".fillDown.title"));
 
@@ -91,20 +90,12 @@ public class SlopeChartIndicator extends Indicator {
         }
     };
 
-    /* Slope sensor (JSON "Slope"): the source and the sensor are selected in the project. */
+    /* Slope sensor (JSON "Slope"): the source and the sensor are chosen in the project. */
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
 
     {
-        /* The "slope" manager: the slope atom whose window contains the given time. */
-        mSlope.addManager(
-                new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
-                        .table(SlopeAtomProperty.TABLE_NAME)
-                        .byTime()
-                        .build()
-        );
-
         /*
-         * The "slopeRange" query: atoms that intersect the distance range [minDistance, maxDistance),
+         * Query "slopeRange": atoms that intersect the distance range [minDistance, maxDistance),
          * in time order. No cache.
          */
         mSlope.query("slopeRange")
@@ -116,7 +107,7 @@ public class SlopeChartIndicator extends Indicator {
                 .buildList();
     }
 
-    /* Horizontal scale (JSON "geoZoom"): map level 8..19, 14 by default. Defines how many millimeters of the track are in a pixel. */
+    /* Horizontal scale (JSON "geoZoom"): map level 8..19, 14 by default. Sets how many millimeters of the track fit in a pixel. */
     private final GeoZoomProperty mGeoZoom = new GeoZoomProperty();
 
     /*
@@ -145,7 +136,7 @@ public class SlopeChartIndicator extends Indicator {
         }
     };
 
-    /* Profile line (JSON "line"): color and thickness are used; the line style and the dash pattern do not take part in drawing. */
+    /* Profile line (JSON "line"): the color and the thickness are used; the line style and the dash pattern do not take part in drawing. */
     private final LineProperty mLine = new LineProperty();
 
     @Override
@@ -169,7 +160,7 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* Default maket: a 600x300 layer at the top left corner, margins 300 at the top and 100 on the right. */
+    /* Default maket: layer 600x300 at the top left corner, margins 300 at the top and 100 on the right. */
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
         maket.setHorizontal(HorizontalAlign.LEFT);
@@ -178,7 +169,7 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* The order of the properties matches the order in the settings panel and in JSON. */
+    /* The order of properties matches the order in the settings panel and in JSON. */
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mSlope,
@@ -189,7 +180,7 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* All appearance settings are in the "Appearance" group; elevation scale and transparency are sliders. */
+    /* All appearance settings are in the "Appearance" group; the elevation scale and the transparency are sliders. */
     public void configureDisplay(DisplayConfig config) {
         config.set(mGeoZoom, PropertyGroup.APPEARANCE);
         config.set(mEleChartScale, PropertyGroup.APPEARANCE, DisplayHint.SLIDER);
@@ -201,7 +192,7 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* The "bold" skin ("Bold"): a white line with a thickness of 10. */
+    /* The "bold" skin ("Bold"): a white line with thickness 10. */
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
             IndicatorSkin.builder("bold", localized(KEY + ".skin.bold"))
@@ -212,19 +203,19 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* Drawing one frame: the chart window, the data query, the fill, the line, the marker. */
+    /* Drawing of one frame: the chart window, the data query, the fill, the line, the marker. */
     public void render(IndicatorContext indicatorContext) {
         SlopeChartContext ctx = (SlopeChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* The slope atom for the current moment. No data - draw nothing. */
-        SlopeSensorAtom currAtom = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        /* The slope atom for the current moment; in a recording pause, the last atom before the pause. No data: nothing is drawn. */
+        SlopeSensorAtom currAtom = ctx.slope.queryAtomOrBefore();
         if (currAtom == null) {
             return;
         }
 
         /*
-         * The chart window: the center is the distance and elevation of the current point, the X scale is by geoZoom, Y by EleChartScale.
+         * Chart window: the center is the distance and the elevation of the current point, the X scale is by geoZoom, the Y scale is by EleChartScale.
          * The latitude is passed but does not take part in the calculation (see MillimetersChart).
          */
         MillimetersChart chart = new MillimetersChart(
@@ -245,18 +236,18 @@ public class SlopeChartIndicator extends Indicator {
                 .set("minDistance", minDist)
                 .set("maxDistance", maxDist);
 
-        /* Slope atoms in the window and slope groups from the plugin DB (the table is computed when the source is imported). */
+        /* Slope atoms in the window and slope groups from the plugin database (the table is computed when the source is imported). */
         List<SlopeSensorAtom> atoms = ctx.slope.queryList("slopeRange", rangeParams);
         List<SlopeGroupAtom> groups = queryGroups(ctx.db, ctx.slope.sensorId, minDist, maxDist);
 
-        /* No atoms in the window - nothing to draw. */
+        /* No atoms in the window: nothing to draw. */
         if (atoms == null || atoms.isEmpty()) {
             return;
         }
 
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        /* The fill under the profile is drawn only if groups have been computed for the sensor. */
+        /* The fill under the profile is drawn only if groups are computed for the sensor. */
         if (groups != null && !groups.isEmpty()) {
             renderGroupFills(g, chart, groups, atoms, ctx);
         }
@@ -268,7 +259,7 @@ public class SlopeChartIndicator extends Indicator {
         renderMarker(g, chart, currAtom, ctx);
     }
 
-    /* Slope groups of the sensor that intersect the distance range, in ascending order of distance. Without a DB - an empty list. */
+    /* Slope groups of the sensor that intersect the distance range, by ascending distance. Without a database: an empty list. */
     private static List<SlopeGroupAtom> queryGroups(PluginDatabase db,
             long sensorId, long minDistance, long maxDistance) {
         if (db == null) {
@@ -301,7 +292,7 @@ public class SlopeChartIndicator extends Indicator {
 
         for (SlopeGroupAtom groupAtom : groups) {
             long groupEndDistance = groupAtom.distance + groupAtom.distanceDelta;
-            /* The group is entirely to the left of the window - skip; to the right - stop (the groups are sorted by distance). */
+            /* A group entirely to the left of the window: skip; to the right: exit (groups are sorted by distance). */
             if (groupEndDistance < chart.getMinMmX()) {
                 continue;
             }
@@ -317,7 +308,7 @@ public class SlopeChartIndicator extends Indicator {
             polygon.addPoint(x1, chart.getHeight());
             polygon.addPoint(x1, chart.convertMmToPxY(groupAtom.elevation));
 
-            /* Add the end of each atom of the group; points with the same X are skipped. */
+            /* Add the end of each atom of the group; skip points with the same X. */
             SlopeSensorAtom item = null;
             for (SlopeSensorAtom point : atoms) {
                 if (point.distance < groupAtom.distance || point.distance >= groupEndDistance) {
@@ -336,21 +327,24 @@ public class SlopeChartIndicator extends Indicator {
             }
             polygon.addPoint(x1, chart.getHeight());
 
-            /* Downhill, uphill or flat. */
-            Color fill;
-            if (groupAtom.slopeType < 0) {
-                fill = fillDown;
-            } else if (groupAtom.slopeType > 0) {
-                fill = fillUp;
-            } else {
-                fill = fillPlain;
-            }
-            g.setColor(fill);
+            g.setColor(groupFill(groupAtom, fillDown, fillUp, fillPlain));
             g.fillPolygon(polygon);
         }
     }
 
-    /* Line: consecutive atoms closer than 5 pixels in X are merged into one segment. */
+    /* Fill color by group type: descent, climb or flat. */
+    private static Color groupFill(SlopeGroupAtom groupAtom,
+            Color fillDown, Color fillUp, Color fillPlain) {
+        if (groupAtom.slopeType < 0) {
+            return fillDown;
+        }
+        if (groupAtom.slopeType > 0) {
+            return fillUp;
+        }
+        return fillPlain;
+    }
+
+    /* Line: consecutive atoms closer than 5 pixels along X are merged into one segment. */
     private void renderLine(Graphics2D g, MillimetersChart chart,
             List<SlopeSensorAtom> atoms, SlopeChartContext ctx) {
         float depth = (float) (ctx.line.thickness * ctx.scale);
@@ -365,13 +359,14 @@ public class SlopeChartIndicator extends Indicator {
 
             int x2, y2;
             boolean hasItem2 = false;
-            i++;
-            for (; i < atoms.size(); i++) {
-                SlopeSensorAtom item2 = atoms.get(i);
+            for (int j = i + 1; j < atoms.size(); j++) {
+                SlopeSensorAtom item2 = atoms.get(j);
                 x2 = chart.convertMmToPxX(item2.getNextDistance());
                 y2 = chart.convertMmToPxY(item2.getNextElevation());
                 if ((x2 - x1) > MIN_PX_BETWEEN_POINTS) {
                     hasItem2 = true;
+                    /* The outer loop continues after the atom where the segment ended. */
+                    i = j;
                     g.drawLine(x1, y1, x2, y2);
                     break;
                 }
@@ -380,11 +375,13 @@ public class SlopeChartIndicator extends Indicator {
                 x2 = chart.convertMmToPxX(item.getNextDistance());
                 y2 = chart.convertMmToPxY(item.getNextElevation());
                 g.drawLine(x1, y1, x2, y2);
+                /* Merging to the end of the list: there is nothing left to walk through. */
+                i = atoms.size();
             }
         }
     }
 
-    /* The marker is a ring: the outer circle in the line color, the inner one is cut out to transparency. The radii depend on the line thickness. */
+    /* Marker is a ring: the outer circle in the line color, the inner one is cut out to transparency. The radii depend on the line thickness. */
     private void renderMarker(Graphics2D g, MillimetersChart chart,
             SlopeSensorAtom atom, SlopeChartContext ctx) {
         float depth = (float) (ctx.line.thickness * ctx.scale);
@@ -402,7 +399,7 @@ public class SlopeChartIndicator extends Indicator {
         g.setComposite(AlphaComposite.SrcOver);
     }
 
-    /* A color with the given alpha channel (clamped to 0..255). */
+    /* Color with a given alpha channel (limited to 0..255). */
     private static Color setAlpha(Color c, int alpha) {
         alpha = Math.max(0, Math.min(255, alpha));
         return new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha);
@@ -434,7 +431,7 @@ public class SlopeChartIndicator extends Indicator {
     }
 
     @Override
-    /* Factory of the frame context. */
+    /* Frame context factory. */
     public IndicatorContext createContext(FrameContext frame) {
         return new SlopeChartContext(frame);
     }
@@ -445,14 +442,14 @@ The save format of the indicator is described on the page [SlopeChartIndicator J
 
 ## Purpose
 
-`SlopeChartIndicator` (JSON name `slopeChart`, interface title "Elevation Chart") draws the elevation profile of the track around the current position: the elevation line, a colored fill under it (a separate color for uphills, downhills and flat sections) and a ring marker of the current point. The marker always stays in the center of the layer, and the chart "moves" past it as playback goes on.
+`SlopeChartIndicator` (the JSON name is `slopeChart`, the interface title is "Elevation Chart") draws the elevation profile of the track around the current position: an elevation line, a colored fill under it (a separate color for climbs, descents and flat sections) and a ring marker of the current point. The marker always stands in the center of the layer, and the chart "moves" past it as the video plays.
 
 ## How it works
 
 ### Data
 
-- The only sensor is `SlopeAtomProperty` (JSON key `Slope`, "Slope" in the interface). It reads the project table `sensors_slope_data`, and the atom is `SlopeSensorAtom`: the accumulated `distance` and `elevation` in millimeters and the increments `distanceDelta` / `elevationDelta` per atom window.
-- The current atom is requested by the `slope` manager (`byTime`) for the raw time of the frame: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. The manager returns an atom interpolated to the moment of the frame. The sensor identifier is taken from `ctx.slope.sensorId`.
+- The only sensor is `SlopeAtomProperty` (JSON key `Slope`, "Slope" in the interface). It reads the project table `sensors_slope_data`, and the atom is `SlopeSensorAtom`: the accumulated `distance` and `elevation` in millimeters and the increments `distanceDelta` / `elevationDelta` over the atom window.
+- The current atom is requested with the standard SDK method `ctx.slope.queryAtomOrBefore()`: the atom that covers the frame time, and in a recording pause (a stop, a device auto-pause) the last atom before the pause, so the marker and the chart do not disappear. The indicator no longer registers its own `slope` data manager. The sensor identifier is taken from `ctx.slope.sensorId`.
 - The atoms of the window are requested by the `slopeRange` manager: all atoms that intersect the distance range `[minDistance, maxDistance)` (the condition `(distance + distanceDelta) >= {minDistance} AND distance < {maxDistance}`), in `timeRaw` order. The cache is disabled (`DataCacheRule.none()`) because the range changes every frame.
 - The slope groups are read by a direct SQL query through `ctx.db` from the plugin table `slope_groups` (see [SlopeGroupAtom](SlopeGroupAtom)). The table is filled by `VelitaskPlagin.onSourceImported` when a source with a slope sensor is imported. If `db` is `null` or there are no groups, the fill is skipped, and the line and the marker are drawn.
 - Units: all distances and elevations are stored in millimeters; there is no unit conversion in this indicator, the scale is set by the settings.
@@ -461,34 +458,35 @@ The save format of the indicator is described on the page [SlopeChartIndicator J
 
 | JSON key | SDK type | Default | Range | Role |
 |---|---|---|---|---|
-| `Slope` | `SlopeAtomProperty` | not selected | — | Source and slope sensor. |
-| `geoZoom` | `GeoZoomProperty` | 14 | 8..19 | Horizontal scale: how many millimeters of distance fall on a pixel. |
-| `EleChartScale` | `IntegerProperty` | 10 | 1..50 | Vertical exaggeration of elevations relative to the horizontal scale. |
-| `line` | `LineProperty` | white, thickness 1, solid | thickness 0..50 | The profile line and the marker; only color and thickness are used. |
-| `fillPlain` | `ColorProperty` | white | 0..255 per channel | Fill of flat sections. |
-| `fillUp` | `ColorProperty` | red | 0..255 per channel | Fill of uphills. |
-| `fillDown` | `ColorProperty` | green | 0..255 per channel | Fill of downhills. |
-| `fillTransparency` | `IntegerProperty` | 30 | 0..255 | Alpha channel of all three fills. |
+| `Slope` | `SlopeAtomProperty` | not selected | n/a | The slope source and sensor. |
+| `geoZoom` | `GeoZoomProperty` | 14 | 8..19 | The horizontal scale: how many millimeters of distance fall on a pixel. |
+| `EleChartScale` | `IntegerProperty` | 10 | 1..50 | The vertical exaggeration of elevations relative to the horizontal scale. |
+| `line` | `LineProperty` | white, thickness 1, solid | thickness 0..50 | The profile line and the marker; only the color and the thickness are used. |
+| `fillPlain` | `ColorProperty` | white | 0..255 per channel | The fill of flat sections. |
+| `fillUp` | `ColorProperty` | red | 0..255 per channel | The fill of climbs. |
+| `fillDown` | `ColorProperty` | green | 0..255 per channel | The fill of descents. |
+| `fillTransparency` | `IntegerProperty` | 30 | 0..255 | The alpha channel of all three fills. |
 
-`geoZoom`, `EleChartScale` and `fillTransparency` are declared as non-skinnable. The `bold` skin ("Bold") changes only the line color (white) and its thickness (10).
+`geoZoom`, `EleChartScale`, `fillTransparency` are declared non-skinnable. The `bold` skin ("Bold") changes only the line color (white) and its thickness (10).
 
 ### Drawing
 
-1. The atom of the current moment is not found - the frame stays empty.
+1. The atom of the current moment is not found (outside the recording): the frame stays empty; in a recording pause the last atom before the pause is taken.
 2. A `MillimetersChart` is built with the width and height of the layer, centered at the point (`distance`, `elevation`) of the current atom, with the X scale by `geoZoom` and the Y scale by `EleChartScale`.
 3. The query range is the chart window plus a margin of `50 * mmPerPixel` on each side.
-4. If there are no atoms in the window - exit.
-5. Group fill (if there are groups): for each group that intersects the window, a polygon is built from the bottom of the layer up to the height of the start of the group, then along the ends of the atoms of the group (points with the same X are skipped) and back down. The color is chosen by the `slopeType` of the group: downhill is `fillDown`, uphill is `fillUp`, otherwise `fillPlain`; the alpha channel of any of the colors is replaced by the value of `fillTransparency`.
-6. Line: the atoms are traversed in order; the next point is taken from the first atom whose end is more than 5 pixels in X away from the start of the segment, so small atoms are merged. The pen is a `BasicStroke` with the thickness `thickness * scale`, the end cap `CAP_SQUARE`, the join `JOIN_ROUND`.
-7. Marker: an outer circle with a diameter of `6 * thickness` in the line color, then an inner circle with a diameter of `4 * thickness` is cut out with the `AlphaComposite.Clear` mode - a ring with a transparent middle is obtained.
+4. If there are no atoms in the window, exit.
+5. The fill of groups (if there are any): for each group that intersects the window, a polygon is built from the bottom of the layer up to the height of the start of the group, then along the ends of the atoms of the group (points with the same X are skipped) and back down. The color is chosen by the helper method `groupFill` by the `slopeType` of the group: descent is `fillDown`, climb is `fillUp`, otherwise `fillPlain`; the alpha channel of any of the colors is replaced with the value of `fillTransparency`.
+6. The line: atoms are walked in order; the next point is taken from the first atom whose end is more than 5 pixels along X from the start of the segment, so small atoms merge. The pen is a `BasicStroke` with the thickness `thickness * scale`, the end `CAP_SQUARE`, the join `JOIN_ROUND`.
+7. The marker: the outer circle with the diameter `6 * thickness` in the line color, then the inner circle with the diameter `4 * thickness` is cut out with the `AlphaComposite.Clear` mode, which gives a ring with a transparent middle.
 
 ## Features and limitations
 
-- **Latitude is not taken into account.** `GeoUtils.LAT_EQUATOR` is passed to `MillimetersChart`, and the class itself does not use latitude in the calculation (see [MillimetersChart](MillimetersChart)), so the scale does not depend on the place on Earth.
-- **Vertical scale.** The size of one pixel in height equals `mmPerPixel / EleChartScale`. At level 14 one pixel horizontally is about 9.55 m of distance, and vertically at the value 10 about 0.95 m of elevation.
-- **Line style and pattern do not work.** `LineProperty` shows the line style and the dash pattern in the interface, but the pen is created without a dash: the line is always solid.
-- **Fill alpha.** The alpha channel set in the colors `fillPlain`, `fillUp`, `fillDown` themselves is ignored: `fillTransparency` is applied everywhere.
-- **Zero thickness.** At a thickness of 0 the marker diameters become zero and the marker is not visible.
+- **The latitude is not taken into account.** `GeoUtils.LAT_EQUATOR` is passed to `MillimetersChart`, and the class itself does not use the latitude in the calculation (see [MillimetersChart](MillimetersChart)), so the scale does not depend on the place on Earth.
+- **The vertical scale.** The size of one pixel in height equals `mmPerPixel / EleChartScale`. At level 14 one pixel horizontally is about 9.55 m of distance, and vertically at the value 10 about 0.95 m of elevation.
+- **The line style and the pattern do not work.** `LineProperty` shows the line style and the dash pattern in the interface, but the pen is created without a dash: the line is always solid.
+- **The fill alpha.** The alpha channel set in the colors `fillPlain`, `fillUp`, `fillDown` themselves is ignored: `fillTransparency` is applied everywhere.
+- **Zero thickness.** At thickness 0 the diameters of the marker become zero and it is not visible.
+- **Pauses.** The line, the fill and the marker are drawn solid, and a recording pause does not break them: the `slopeRange` data window is taken by the distance range without regard to pauses, and during a pause the marker stands at the last point before it.
 - **Dependence on groups.** Without rows in `slope_groups` (for example, the source was imported before the plugin appeared or it has no slope sensor) there is no fill.
-- **Transparent hole of the marker.** The cut-out is made in the layer itself, so the hole is transparent even on top of the fill.
-- **Fixed size.** The chart window always equals the layer size in pixels; the distance coverage depends on the layer size and `geoZoom`.
+- **The transparent hole of the marker.** The cut-out is made in the layer itself, so the hole is transparent even over the fill.
+- **Fixed size.** The chart window always equals the size of the layer in pixels; the distance coverage depends on the layer size and `geoZoom`.

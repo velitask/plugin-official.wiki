@@ -66,12 +66,12 @@ public class SpeedChartIndicator extends Indicator {
                 .buildList();
 
         /*
-         * Агрегат "avgSpeed": средняя ненулевая скорость по всему сенсору.
-         * Результат кэшируется один раз по ключу "avg".
+         * Агрегат "avgSpeed": средняя ненулевая скорость по всему сенсору,
+         * взвешенная по длительности атомов. Результат кэшируется отдельно для каждого сенсора.
          */
         mDistance.aggregate("avgSpeed")
-                .select("AVG(speed) AS avgSpeed")
-                .where("speed > 0")
+                .select("SUM(speed * duration) * 1.0 / SUM(duration) AS avgSpeed")
+                .where("speed > 0 AND duration > 0")
                 .cache(ONCE_CACHE_RULE)
                 .cacheSize(1)
                 .build();
@@ -202,23 +202,28 @@ public class SpeedChartIndicator extends Indicator {
     }
 
     /*
-     * Правило кэша «один раз»: результат агрегата хранится под ключом "avg"
-     * и отдаётся при любых параметрах запроса.
+     * Правило кэша «один раз на сенсор»: результат агрегата хранится под ключом
+     * "avg:<sensorId>" и отдаётся при любых прочих параметрах запроса.
      */
     private static final DataCacheRule ONCE_CACHE_RULE = new DataCacheRule() {
         @Override
         public boolean isCached(DataParams params, DataCacheStorage cache) {
-            return cache.has("avg");
+            return cache.has(avgKey(params));
         }
 
         @Override
         public Object getFromCache(DataParams params, DataCacheStorage cache) {
-            return cache.get("avg");
+            return cache.get(avgKey(params));
         }
 
         @Override
         public void store(DataParams params, Object data, DataCacheStorage cache) {
-            cache.put("avg", data);
+            cache.put(avgKey(params), data);
+        }
+
+        /* Ключ кэша включает идентификатор сенсора. */
+        private String avgKey(DataParams params) {
+            return "avg:" + ((Number) params.get("sensorId")).longValue();
         }
     };
 
@@ -228,8 +233,8 @@ public class SpeedChartIndicator extends Indicator {
         SpeedChartContext ctx = (SpeedChartContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом дистанции на текущий момент. Нет данных - ничего не рисуем. */
-        DistanceSensorAtom currAtom = ctx.distance.queryAtom();
+        /* Атом дистанции на текущий момент; в паузе записи - последний атом до паузы. Нет данных - ничего не рисуем. */
+        DistanceSensorAtom currAtom = ctx.distance.queryAtomOrBefore();
         if (currAtom == null) {
             return;
         }
@@ -320,6 +325,10 @@ public class SpeedChartIndicator extends Indicator {
             boolean found = false;
             for (int j = i + 1; j < atoms.size(); j++) {
                 DistanceSensorAtom next = atoms.get(j);
+                /* Заливка не переходит через паузу записи. */
+                if (!atoms.get(j - 1).continuesWith(next)) {
+                    break;
+                }
                 x2 = chart.convertMmToPxX(next.getNextDistance());
                 if ((x2 - x1) >= MIN_PX_BETWEEN_POINTS) {
                     y2 = speedToPixelY(next.getNextSpeed(), yScale, height);
@@ -386,13 +395,20 @@ public class SpeedChartIndicator extends Indicator {
             y1 = speedToPixelY(atom.speed, yScale, height);
 
             boolean hasNext = false;
-            i++;
-            for (; i < atoms.size(); i++) {
-                DistanceSensorAtom next = atoms.get(i);
+            /* Индекс паузы записи, на которой оборвалось объединение атомов; -1 - паузы не было. */
+            int gapAt = -1;
+            for (int j = i + 1; j < atoms.size(); j++) {
+                DistanceSensorAtom next = atoms.get(j);
+                /* Линия не переходит через паузу записи. */
+                if (!atoms.get(j - 1).continuesWith(next)) {
+                    gapAt = j;
+                    break;
+                }
                 x2 = chart.convertMmToPxX(next.getNextDistance());
                 y2 = speedToPixelY(next.getNextSpeed(), yScale, height);
                 if ((x2 - x1) >= MIN_PX_BETWEEN_POINTS) {
                     hasNext = true;
+                    i = j;
                     g.drawLine(x1, y1, x2, y2);
                     break;
                 }
@@ -401,6 +417,8 @@ public class SpeedChartIndicator extends Indicator {
                 x2 = chart.convertMmToPxX(atom.getNextDistance());
                 y2 = speedToPixelY(atom.getNextSpeed(), yScale, height);
                 g.drawLine(x1, y1, x2, y2);
+                /* Продолжаем с атома после паузы или завершаем обход. */
+                i = gapAt < 0 ? atoms.size() : gapAt - 1;
             }
         }
     }
@@ -508,9 +526,9 @@ public class SpeedChartIndicator extends Indicator {
 ### Данные
 
 - Единственный датчик — `DistanceSensorProperty` (JSON-ключ `Distance`, в интерфейсе «Дистанция»). Атом `DistanceSensorAtom` несёт накопленную дистанцию `distance` в миллиметрах и скорость `speed` в мм/ч с приращениями `speedDelta` и `distanceDelta`.
-- Текущий атом берётся без аргументов: `ctx.distance.queryAtom()` (по времени кадра, интерполированный). Сенсор — `ctx.distance.sensorId`.
+- Текущий атом берётся без аргументов: `ctx.distance.queryAtomOrBefore()` — атом на время кадра, а в паузе записи (остановка, автопауза прибора) последний атом до паузы, поэтому график и маркер не пропадают. Сенсор — `ctx.distance.sensorId`.
 - Менеджер `speedRange` возвращает атомы, пересекающие диапазон дистанций `[minDistance, maxDistance)`, в порядке `timeRaw`, без кэша.
-- Агрегат `avgSpeed` — `AVG(speed)` по ненулевым скоростям всего сенсора. Правило кэша `ONCE_CACHE_RULE` сохраняет результат под ключом `avg` и отдаёт его при любых параметрах запроса, то есть считает один раз.
+- Агрегат `avgSpeed` — средняя скорость по всему сенсору, взвешенная по длительности: `SUM(speed * duration) / SUM(duration)` по атомам с `speed > 0` и `duration > 0` (простое среднее `AVG(speed)` больше не используется). Правило кэша `ONCE_CACHE_RULE` сохраняет результат под ключом `avg:<идентификатор сенсора>`, то есть считает один раз для каждого сенсора.
 - Абсолютные единицы скорости на графике не показываются: важны только соотношения значений.
 
 ### Настройки
@@ -529,21 +547,21 @@ public class SpeedChartIndicator extends Indicator {
 
 ### Рисование
 
-1. Атом текущего момента не найден — кадр остаётся пустым.
+1. Атом текущего момента не найден (вне записи) — кадр остаётся пустым; в паузе записи берётся последний атом до паузы.
 2. Строится `MillimetersChart` с центром по X в дистанции текущего атома и множителями масштаба 1 и 1. По Y этот объект не используется: вертикальный масштаб считается отдельно.
 3. Запрашиваются атомы окна плюс запас `50 * mmPerPixel` с каждой стороны. Нет атомов — выход.
 4. `maxSpeed` — максимум `max(speed, speed + speedDelta)` по атомам окна. Нулевой максимум — выход.
 5. Вертикальный масштаб: `yScale = высота_слоя * SpeedScale / (maxSpeed * 1.1)`. Нулевая скорость лежит на нижнем краю слоя; при `SpeedScale = 1` максимум окна занимает около 91% высоты.
-6. Заливка: трапеции от нижнего края слоя до линии скорости между соседними точками (близкие по X точки объединяются при шаге меньше 2 пикселей). Цвет — линейная смесь `fillColorLow` и `fillColorHigh` по отношению средней скорости участка к `maxSpeed` (от 0 до 1), включая альфа-канал.
-7. Линия скорости: `BasicStroke` толщиной `thickness * scale`, окончание и соединение скруглены.
+6. Заливка: трапеции от нижнего края слоя до линии скорости между соседними точками (близкие по X точки объединяются при шаге меньше 2 пикселей; объединение прекращается на паузе записи — между атомами, которые не продолжают друг друга, заливка не строится). Цвет — линейная смесь `fillColorLow` и `fillColorHigh` по отношению средней скорости участка к `maxSpeed` (от 0 до 1), включая альфа-канал.
+7. Линия скорости: `BasicStroke` толщиной `thickness * scale`, окончание и соединение скруглены. Атомы объединяются только внутри одного отрезка записи (`continuesWith`): на паузе объединение обрывается, и следующий отрезок линии начинается с атома после паузы.
 8. Средняя скорость: горизонтальная линия на высоте агрегата `avgSpeed`; не рисуется при отсутствии значения или нуле. Перо фиксировано: толщина 2, пунктир 10/8 пикселей, цвет `avgColor`.
 9. Маркер: по X в центре слоя, по Y на текущей скорости; внешний круг диаметром `6 * толщина`, внутренний диаметром `4 * толщина` вырезается режимом `AlphaComposite.Clear`.
 
 ## Особенности и ограничения
 
 - **Автомасштаб по окну.** Вертикальный масштаб пересчитывается каждый кадр по максимуму скорости в видимом окне, поэтому высота графика «дышит» при проезде быстрых и медленных участков. `SpeedScale` лишь усиливает этот масштаб.
-- **Средняя скорость глобальная.** Линия считается по всему сенсору, а масштаб — только по окну, поэтому средняя может оказаться выше верхнего края слоя.
-- **Кэш средней скорости.** Результат кэшируется единожды под фиксированным ключом `avg` без учёта сенсора. При смене сенсора в одном сеансе возможно использование старого значения; поведение на практике не проверялось.
+- **Средняя скорость глобальная.** Линия считается по всему сенсору (с весом по длительности атомов; нулевая скорость не учитывается), а масштаб — только по окну, поэтому средняя может оказаться выше верхнего края слоя.
+- **Кэш средней скорости.** Результат кэшируется один раз для каждого сенсора под ключом `avg:<идентификатор сенсора>`, поэтому смена сенсора даёт новое значение, а не старое.
 - **Широта не учитывается.** `MillimetersChart` получает `GeoUtils.LAT_EQUATOR` и широту в расчёте не использует (см. [MillimetersChart](RU-MillimetersChart)).
 - **Тип и паттерн линии не работают.** Перо создаётся без штриха, линия всегда сплошная.
 - **Нулевая толщина.** При толщине 0 диаметры маркера обнуляются и он не виден.

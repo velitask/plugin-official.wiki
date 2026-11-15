@@ -17,7 +17,6 @@ import com.velitask.sdk.IndicatorSkin;
 import com.velitask.sdk.IndicatorSkinTransfer;
 import com.velitask.sdk.data.SlopeSensorAtom;
 import com.velitask.sdk.db.PluginDatabase;
-import com.velitask.sdk.db.SensorDataManager;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.FontColorProperty;
 import com.velitask.sdk.properties.IProperty;
@@ -47,16 +46,6 @@ public class SlopeTextIndicator extends Indicator {
 
     /* Датчик уклона (JSON "Slope"). */
     private final SlopeAtomProperty mSlope = new SlopeAtomProperty();
-
-    {
-        /* Менеджер "slope": атом уклона, окно которого содержит заданное время. */
-        mSlope.addManager(
-                new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
-                        .table(SlopeAtomProperty.TABLE_NAME)
-                        .byTime()
-                        .build()
-        );
-    }
 
     /* Шрифт и цвет текста (JSON "font"). */
     private final FontColorProperty mText = new FontColorProperty();
@@ -138,8 +127,8 @@ public class SlopeTextIndicator extends Indicator {
         SlopeTextContext ctx = (SlopeTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом уклона на текущий момент. Нет данных - ничего не рисуем. */
-        SlopeSensorAtom atom = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        /* Атом уклона на текущий момент; в паузе записи - последний атом до паузы. Нет данных - ничего не рисуем. */
+        SlopeSensorAtom atom = ctx.slope.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
@@ -322,7 +311,7 @@ public class SlopeTextIndicator extends Indicator {
 
 ### Данные
 
-- Датчик — `SlopeAtomProperty` (JSON-ключ `Slope`, в интерфейсе «Уклон»). Текущий атом запрашивается менеджером `slope` (`byTime`): `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`; он интерполирован на момент кадра. Сенсор — `ctx.slope.sensorId`.
+- Датчик — `SlopeAtomProperty` (JSON-ключ `Slope`, в интерфейсе «Уклон»). Текущий атом запрашивается стандартным методом SDK `ctx.slope.queryAtomOrBefore()`: атом, покрывающий время кадра, а в паузе записи — последний атом до паузы (собственный менеджер данных `slope` индикатор больше не регистрирует). Вне записи атома нет. Сенсор — `ctx.slope.sensorId`.
 - Участок уклона — строка таблицы плагина `slope_groups` (см. [SlopeGroupAtom](RU-SlopeGroupAtom)). Запрос `queryGroupForAtom` ищет группу сенсора, у которой `distance <= atom.distance < distance + distanceDelta`. Группы строит `VelitaskPlagin.onSourceImported` через [SlopeDetector](RU-SlopeDetector) при импорте источника.
 - Из атома берутся: `distance`, `elevation`, `eleUp`, `eleDown`. Из группы: `distance`, `elevation`, `distanceDelta`, `elevationDelta`, `slopeType`, `slopePercent`.
 - Единицы: все длины хранятся в миллиметрах. Расстояния переводятся `ctx.units.distanceParts(мм)`, высоты — `ctx.units.altitudeParts(мм)`; обе функции возвращают пару «значение, подпись единицы». При системе измерений «из глобальных настроек» единица расстояния подбирается автоматически под величину, высота выводится в метрах или футах по глобальной настройке.
@@ -376,6 +365,7 @@ public class SlopeTextIndicator extends Indicator {
 
 ## Особенности и ограничения
 
+- **Паузы.** В паузе записи (остановка, автопауза прибора) атом — последний до паузы, и текст остаётся на значениях до неё. Группы уклона через паузу не склеиваются (см. [SlopeDetector](RU-SlopeDetector)), поэтому после паузы начинается новая группа.
 - **Зависимость от групп.** Если для сенсора нет записей в `slope_groups` (источник импортирован до появления плагина или без сенсора уклона), индикатор ничего не рисует.
 - **Однострочный текст.** Перенос строк шаблоном не поддерживается; длинный текст может выйти за границы слоя.
 - **Переменные `up` и `down`** берутся из накопленных значений атома, а не из группы, и отдельной переменной единицы не имеют: в подробном скине используется `{eleUnit}`.

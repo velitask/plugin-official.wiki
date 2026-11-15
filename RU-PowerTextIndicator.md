@@ -1,6 +1,6 @@
 # PowerTextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-HeartTextIndicator) | [Следующий](RU-LapTextIndicator) | [English](PowerTextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-HeartTextIndicator) | [Следующий](RU-BalanceTextIndicator) | [English](PowerTextIndicator)
 
 ## Полный исходник с краткими пояснениями
 

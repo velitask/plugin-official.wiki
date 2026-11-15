@@ -129,7 +129,7 @@
 Формат состояний (целочисленное свойство, значение которого ещё не менялось, записывается пустым объектом `{}`: это значение по умолчанию; это касается `geoZoom`, `transparency`, `tilt`, `manualBearing`, `minSpeedKmh`, `border.thickness`, `border.cornerRadius`, а у фигур — `size`, `…Zoom`, `…Delta` и `transparency` подсветки; у `track.line.thickness` и `placeBoundary.line.thickness` значение задано в коде и пишется как `{"value":N}`):
 
 - `VisibleProperty`, `FitTrackProperty` — `{"value": true|false}`.
-- `IntegerProperty`, `GeoZoomProperty`, `TransparencyProperty` — `{"value": число}`; значение зажимается в диапазон. Если ключ `value` отсутствует, действует значение по умолчанию.
+- `IntegerProperty`, `GeoZoomProperty`, `TransparencyProperty` — `{"value": число}`; диапазон ограничивается только при вводе значения в панели настроек; при чтении JSON значение в диапазон не приводится, поэтому лучше не выходить за границы. Если ключ `value` отсутствует, действует значение по умолчанию.
 - `EnumArrayProperty` — `{"value": индекс}`; индекс — порядковый номер константы enum, значение по умолчанию — первая константа.
 - `BorderProperty` (составное) — по объекту на каждый дочерний параметр: `lineColor` (`{"r","g","b","a"}`, 0..255), `thickness` (`{"value"}`, `0..50`, по умолчанию `1`), `style` (`{"value"}`, индекс `LineStyle`: `0` сплошная, `1` пунктир, `2` точки, `3` штрих-пунктир, `4` штрих-пунктир-пунктир, `5` длинный пунктир, `6` короткий пунктир, `7` свой), `dashPattern` (`{"value": "строка"}`; паттерн вида `"12,6"`, значимый для стиля `7`), `cornerRadius` (`{"value"}`, `0..500`, по умолчанию `0`).
 - `Geo` — `{"sourceId": {"value": N}, "sensorId": {"value": N}}` в проекте, `{}` в шаблоне.

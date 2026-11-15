@@ -161,7 +161,7 @@ A doubled designation adds a leading zero. Negative intervals are output as zero
 
 ### textTemplate
 
-The resulting string. The template can use the current time, the name of the zone, and the elapsed and remaining time.
+The resulting string. The template has the current time, the time zone name, and the passed and left time available.
 
 ```json
 {
@@ -172,9 +172,9 @@ The resulting string. The template can use the current time, the name of the zon
 | Field | Values | What it does |
 |---|---|---|
 | `template` | string | The resulting text with variables in curly braces. The default is `Time {curr} / passed {passed}`. |
-| `vars` | object | Formats of the variables. All four variables use the format `%s`. |
+| `vars` | object | Formats of the variables. All four variables use the `%s` format. |
 
-Ready-made text variants: `{curr}` (the "Compact" skin) and `{curr} ({tzid})` (the "With time zone" skin).
+Ready-made text options: `{curr}` (the "Compact" skin) and `{curr} ({tzid})` (the "With zone" skin).
 
 #### Template variables
 
@@ -184,3 +184,5 @@ Ready-made text variants: `{curr}` (the "Compact" skin) and `{curr} ({tzid})` (t
 | `{tzid}` | `%s` | The full name of the time zone. |
 | `{passed}` | `%s` | How much has passed since the start of the period of the reference source (or the project) in the duration format. |
 | `{left}` | `%s` | How much is left until the end of the period in the duration format. |
+
+All four variables are strings, so only a string format works: `%s` or, for example, `%10s` to align by width. Numeric formats (`%d`, `%.1f`) do not work: the variable will be replaced with an empty string.

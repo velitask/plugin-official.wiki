@@ -8,3 +8,4 @@
 - [Resources](Resources)
 - [User indicator documentation](User)
 - [Indicator JSON templates](User-JSON)
+- [Templates with AI](Templates-01-ai-assistant)

@@ -1,6 +1,6 @@
 # SliderTimelineMap
 
-[Вверх](RU-Code) | [Предыдущий](RU-SliderSegment) | [English](SliderTimelineMap)
+[Вверх](RU-Code) | [Предыдущий](RU-SliderSegment) | [Следующий](RU-GForcePause) | [English](SliderTimelineMap)
 
 ## Полный исходник с краткими пояснениями
 

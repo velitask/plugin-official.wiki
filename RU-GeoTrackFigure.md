@@ -41,6 +41,8 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
 
     {
         mGeoSensor.query("track")
+                /* Нужна упрощённая копия трека на выбранном масштабе, а не только точные атомы. */
+                .anyLevel()
                 .where("zoom = {zoom}")
                 .orderBy("timeRaw")
                 .cache(DataCacheRule.byParams())
@@ -133,7 +135,10 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
             int idx = lowerBoundByTimeRaw(points, rawTime);
             upTo = Math.min(idx + 1, points.size());
             GeoSensorAtom curr = points.get(Math.min(idx, points.size() - 1));
-            tail = ctx.toScreen(curr.calcLat(rawTime), curr.calcLon(rawTime));
+            /* Хвост до текущей позиции - только если следующая точка продолжает запись (нет паузы между ними). */
+            if (idx + 1 < points.size() && curr.continuesWith(points.get(idx + 1))) {
+                tail = ctx.toScreen(curr.calcLat(rawTime), curr.calcLon(rawTime));
+            }
         }
 
         /* Ломаная из отрезков между последовательными точками. */
@@ -223,11 +228,11 @@ public class GeoTrackFigure extends Figure<GeoFigureContext> {
 
 ## Как работает
 
-**Данные.** `GeoSensorProperty` с запросом `track` (`zoom = {zoom}`, сортировка по `timeRaw`, кэш на два набора параметров) возвращает список `GeoSensorAtom`. Зум запроса — `ctx.position.approximateZoom(ctx.zoom.getLevel())`, то есть ближайший доступный набор точек. Если точек меньше двух, `sensorId == 0` или зум индикатора `null`, ничего не рисуется. Текущее время берётся из `ctx.position.rawTime`.
+**Данные.** `GeoSensorProperty` с запросом `track` (`anyLevel()`, `zoom = {zoom}`, сортировка по `timeRaw`, кэш на два набора параметров) возвращает список `GeoSensorAtom`. Вызов `anyLevel()` снимает ограничение запроса точными атомами: трек читается из упрощённых копий на нужном масштабе, уровень выбирает условие `zoom = {zoom}`. Зум запроса — `ctx.position.approximateZoom(ctx.zoom.getLevel())`, то есть ближайший доступный набор точек. Если точек меньше двух, `sensorId == 0` или зум индикатора `null`, ничего не рисуется. Текущее время берётся из `ctx.position.rawTime`.
 
 **Настройки.** Три свойства, сохраняемые в JSON фигуры: `Geo`, `line` и `passedOnly`. `line` — `LineProperty` (цвет по умолчанию (200, 0, 0), толщина 1..30 с умолчанием 5, стиль «Сплошная»). `passedOnly` — `VisibleProperty`, по умолчанию выключен. Свойство `Geo` не объявлено в `configureDisplay()`, поэтому в списке настроек фигуры отдельной строкой не выводится.
 
-**Рисование.** Толщина умножается на `scale` слоя. Штрих строится из `dashPattern` с круглыми концами и соединениями. Каждая точка переводится методом `toScreen(lat, lon)` ([GeoFigureContext](RU-GeoFigureContext)) и приводится к целым пикселям, затем соседние точки соединяются `drawLine`. При включённом `passedOnly` берутся точки до текущей включительно, а последний отрезок идёт к интерполированной позиции (`calcLat` / `calcLon`).
+**Рисование.** Толщина умножается на `scale` слоя. Штрих строится из `dashPattern` с круглыми концами и соединениями. Каждая точка переводится методом `toScreen(lat, lon)` ([GeoFigureContext](RU-GeoFigureContext)) и приводится к целым пикселям, затем соседние точки соединяются `drawLine`. При включённом `passedOnly` берутся точки до текущей включительно, а последний отрезок идёт к интерполированной позиции (`calcLat` / `calcLon`), но только если следующая точка продолжает ту же запись (`continuesWith`); в паузе записи и на последней точке «хвоста» нет, линия кончается на последней точке до паузы. Сама ломаная паузами не разрывается: соседние точки трека соединяются всегда.
 
 ## Особенности и ограничения
 

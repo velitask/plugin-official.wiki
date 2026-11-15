@@ -157,8 +157,8 @@ public class LatLonTextIndicator extends Indicator {
         LatLonTextContext ctx = (LatLonTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом на время кадра. Нет данных - кадр не рисуется. */
-        GeoSensorAtom atom = ctx.geo.queryAtom();
+        /* Атом на время кадра; в паузе записи - последний атом до паузы. Нет данных - кадр не рисуется. */
+        GeoSensorAtom atom = ctx.geo.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
@@ -261,7 +261,7 @@ public class LatLonTextIndicator extends Indicator {
 
 ## Как работает
 
-**Данные.** `GeoSensorProperty` (JSON-ключ `Geo`) даёт `ctx.geo`. В `render` вызывается `ctx.geo.queryAtom()`; если атома нет, слой не рисуется. Широта и долгота вычисляются как `atom.calcLat(ctx.geo.rawTime)` и `atom.calcLon(ctx.geo.rawTime)` — линейная интерполяция внутри окна атома, значения в десятичных градусах.
+**Данные.** `GeoSensorProperty` (JSON-ключ `Geo`) даёт `ctx.geo`. В `render` вызывается `ctx.geo.queryAtomOrBefore()`: атом, покрывающий время кадра, а в паузе записи — последний атом до паузы (координаты остаются на последней точке до паузы). Атом берётся точный, не упрощённая копия трека с мелкого масштаба. Если атома нет (вне записи), слой не рисуется. Широта и долгота вычисляются как `atom.calcLat(ctx.geo.rawTime)` и `atom.calcLon(ctx.geo.rawTime)` — линейная интерполяция внутри окна атома, значения в десятичных градусах.
 
 **Настройки.** Пять свойств в порядке `Geo`, `font`, `textAlign`, `displayType`, `precision`.
 
@@ -286,7 +286,7 @@ public class LatLonTextIndicator extends Indicator {
 
 ## Особенности и ограничения
 
-- Нет данных на кадре — слой пустой.
+- Вне записи слой пустой; в паузе записи показываются координаты последней точки до паузы.
 - Шаблона текста и настройки единиц в индикаторе нет: порядок «широта, долгота» и разделитель `, ` зафиксированы в коде.
 - В формате `DMS` настройка `precision` игнорируется.
 - Диапазон `precision` (0–12) проверяется при установке значения в интерфейсе; значение, прочитанное из JSON, в диапазон не приводится. В формате обрабатывается `max(0, precision)`.

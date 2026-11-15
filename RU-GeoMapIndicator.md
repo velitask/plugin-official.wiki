@@ -17,6 +17,7 @@ import com.velitask.sdk.FrameContext;
 import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
+import com.velitask.sdk.MissingData;
 import com.velitask.sdk.data.GeoSensorAtom;
 import com.velitask.sdk.data.LandBounds;
 import com.velitask.sdk.db.DataCacheRule;
@@ -78,6 +79,8 @@ public class GeoMapIndicator extends Indicator {
 
     {
         mGeoSensor.query("track")
+                /* Трек читается из упрощённых копий на выбранном масштабе, а не из точных атомов. */
+                .anyLevel()
                 .where("zoom = {zoom}")
                 .orderBy("timeRaw")
                 .cache(DataCacheRule.byParams())
@@ -478,6 +481,8 @@ public class GeoMapIndicator extends Indicator {
                         ? mTiles.getTile(zoomValue, tx, ty)
                         : mTiles.getTileBlocking(zoomValue, tx, ty, 5_000);
                 if (tile == null || tile.getImage() == null) {
+                    /* Кадр нарисован без части фона: превью источника будет перерисовано, когда тайлы загрузятся. */
+                    ctx.reportMissing(MissingData.MAP_TILES);
                     continue;
                 }
                 g.drawImage(tile.getImage(),
@@ -576,6 +581,13 @@ public class GeoMapIndicator extends Indicator {
             from = points.size() - 2;
         }
         int to = Math.min(from + BEARING_WINDOW, points.size());
+        /* Окно азимута обрывается на паузе записи: точки после неё в расчёт не входят. */
+        for (int i = from + 1; i < to; i++) {
+            if (!points.get(i - 1).continuesWith(points.get(i))) {
+                to = i;
+                break;
+            }
+        }
         if (to - from < 2) {
             return Double.NaN;
         }
@@ -682,8 +694,8 @@ public class GeoMapIndicator extends Indicator {
                         cPy = zm.pixelY(centerLat);
                     }
                 } else {
-                    /* Режим следования: центр — интерполированная позиция на текущий момент. */
-                    GeoSensorAtom atom = position.queryAtom();
+                    /* Режим следования: центр — интерполированная позиция на текущий момент (в паузе записи — на последней точке до паузы). */
+                    GeoSensorAtom atom = position.queryAtomOrBefore();
                     if (atom != null) {
                         zm = new MapZoom(mGeoZoom.get(frame));
                         double lat = atom.calcLat(position.rawTime);
@@ -709,7 +721,7 @@ public class GeoMapIndicator extends Indicator {
             double pLat = Double.NaN;
             double pLon = Double.NaN;
             if (position.sensorId > 0) {
-                GeoSensorAtom posAtom = position.queryAtom();
+                GeoSensorAtom posAtom = position.queryAtomOrBefore();
                 if (posAtom != null) {
                     pLat = posAtom.calcLat(position.rawTime);
                     pLon = posAtom.calcLon(position.rawTime);
@@ -780,7 +792,7 @@ public class GeoMapIndicator extends Indicator {
 
 ## Как работает
 
-**Данные.** `GeoSensorProperty` даёт `GeoSensorAtom` с координатами `lat` / `lon` и приращениями. Текущая точка берётся через `position.queryAtom()` и интерполируется на момент кадра методами `calcLat(rawTime)` / `calcLon(rawTime)`. Для режима «Уместить трек» используется `position.queryLandBounds()` — прямоугольник границ всего трека (`LandBounds`). Для азимута движения запрашивается список точек `track` для зума, ближайшего к доступному (`approximateZoom`), и берутся 16 точек начиная с текущего времени; азимут считает `TrackBearing.fromPoints`. Скорость для порога оценивается по `latDelta` / `lonDelta` и `duration` атома. Тайлы приходят через `MapTilesProperty` (`getTile` в предпросмотре, `getTileBlocking` с ожиданием 5 с при экспорте).
+**Данные.** `GeoSensorProperty` даёт `GeoSensorAtom` с координатами `lat` / `lon` и приращениями. Текущая точка берётся через `position.queryAtomOrBefore()` (атом на время кадра, а в паузе записи — последний атом до паузы, поэтому центр карты и позиция фигур остаются на последней точке до паузы) и интерполируется на момент кадра методами `calcLat(rawTime)` / `calcLon(rawTime)`. Для режима «Уместить трек» используется `position.queryLandBounds()` — прямоугольник границ всего трека (`LandBounds`). Запрос `track` объявлен с `anyLevel()`: трек читается из упрощённых копий на уровне `zoom`, а не только из точных атомов (атом позиции при этом берётся точный, поэтому позиция не сходит с трека на поворотах). Для азимута движения запрашивается список точек `track` для зума, ближайшего к доступному (`approximateZoom`), и берутся 16 точек начиная с текущего времени, но не дальше паузы записи (по `continuesWith`); азимут считает `TrackBearing.fromPoints`. Скорость для порога оценивается по `latDelta` / `lonDelta` и `duration` атома. Тайлы приходят через `MapTilesProperty` (`getTile` в предпросмотре, `getTileBlocking` с ожиданием 5 с при экспорте). Если тайл кадра ещё не загружен (нет картинки), индикатор вызывает `ctx.reportMissing(MissingData.MAP_TILES)`: превью источника с таким кадром не сохраняется и перерисовывается позже, когда тайлы подгрузятся. Плеер и экспорт эти отчёты игнорируют.
 
 **Настройки.** Тринадцать свойств в `defineProperties()`: `Geo`, `mapTiles` (не сохраняется), `visible`, `fitTrack`, `geoZoom`, `transparency`, `border`, `view3D`, `tilt`, `rotation`, `manualBearing`, `minSpeedKmh`, `vehicleAnchor`. Зависимости между ними: «Уместить трек» блокирует масштаб; 3D-вид открывает угол наклона; режим «Вручную» открывает ручной азимут, режим «По направлению движения» — минимальную скорость. Скины: «Полупрозрачный» (`visible = true`, `transparency = 60`) и «Без карты» (`visible = false`). Фигуры задаются через `supportedFigures()` (четыре класса) и `defaultFigures()` (трек и позиция).
 
@@ -788,6 +800,8 @@ public class GeoMapIndicator extends Indicator {
 
 ## Особенности и ограничения
 
+- Незагруженные тайлы пропускаются (на их месте пусто) и заявляются как отсутствующие данные `MissingData.MAP_TILES`.
+- В паузе записи карта и маркер остаются на последней точке до паузы; азимут «по направлению» считается по точкам до паузы.
 - Пока гео-сенсор не выбран (`sensorId == 0`) или у него нет точек, зум равен `null`: тайлы и фигуры не рисуются.
 - Режим «Уместить трек» игнорирует поворот, наклон и смещение носителя; масштаб карты при этом не используется. Целый зум подбирается от 8 до 19, остаток покрывается дробным `extraScale`.
 - В режиме «По направлению движения» азимут обновляется только при скорости не ниже порога, иначе остаётся последним достоверным. Он хранится в поле индикатора (`mLastValidBearingDeg`), а не в кадре, поэтому при перемотке и повторном рендере результат зависит от порядка кадров.

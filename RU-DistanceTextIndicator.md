@@ -116,8 +116,8 @@ public class DistanceTextIndicator extends Indicator {
         DistanceTextContext ctx = (DistanceTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом на время кадра. Нет данных - кадр не рисуется. */
-        DistanceSensorAtom atom = ctx.distance.queryAtom();
+        /* Атом на время кадра; в паузе записи - последний атом до паузы. Нет данных - кадр не рисуется. */
+        DistanceSensorAtom atom = ctx.distance.queryAtomOrBefore();
         if (atom == null) {
             return;
         }
@@ -224,7 +224,7 @@ public class DistanceTextIndicator extends Indicator {
 
 ## Как работает
 
-**Данные.** `DistanceSensorProperty` (JSON-ключ `Distance`) даёт `ctx.distance`. Текущая дистанция берётся из `ctx.distance.queryAtom()` — поле `atom.distance` в миллиметрах. Полная дистанция берётся из `ctx.distance.queryLast()` как `getNextDistance()`, то есть дистанция на конце окна последнего атома; если последнего атома нет, она равна 0. Если для кадра нет атома, `render` ничего не рисует.
+**Данные.** `DistanceSensorProperty` (JSON-ключ `Distance`) даёт `ctx.distance`. Текущая дистанция берётся из `ctx.distance.queryAtomOrBefore()` — поле `atom.distance` в миллиметрах. В паузе записи (остановка, автопауза прибора) это последний атом до паузы, поэтому счётчик не пропадает и показывает значение, достигнутое к началу паузы. Полная дистанция берётся из `ctx.distance.queryLast()` как `getNextDistance()`, то есть дистанция на конце окна последнего атома; если последнего атома нет, она равна 0. Если для кадра нет атома (вне записи), `render` ничего не рисует.
 
 **Настройки.** Шесть свойств в порядке `Distance`, `valueText`, `unitFont`, `textAlign`, `measurement`, `textTemplate`.
 
@@ -242,7 +242,7 @@ public class DistanceTextIndicator extends Indicator {
 
 ## Особенности и ограничения
 
-- Нет данных на кадре — слой пустой (в отличие от `SpeedometerIndicator`, который рисует нулевое значение).
+- Вне записи слой пустой, в паузе записи показывается значение до паузы (в отличие от `SpeedometerIndicator`, который рисует нулевое значение).
 - `unitFont` пока не влияет на рисование; менять размер единицы отдельно от числа нельзя.
 - Единицы `curr` и `full` подбираются независимо, если выбрана автоматическая единица.
 - Значения шаблона форматируются через `String.format`; при ошибке формата (например, неверная строка в `vars`) переменная заменяется пустой строкой.

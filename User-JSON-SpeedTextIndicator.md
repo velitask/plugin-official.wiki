@@ -4,7 +4,7 @@
 
 ## Purpose
 
-This page describes the JSON template of the `speedText` indicator for editing `.vttp` by hand: which fields exist and which values are allowed.
+This page describes the JSON template of the `speedText` indicator for manual editing of `.vttp`: which fields exist and which values are allowed.
 
 ## Full Template
 
@@ -15,6 +15,7 @@ This page describes the JSON template of the `speedText` indicator for editing `
     "maket": { "preset": "auto" },
     "properties": {
       "Speed": {},
+      "Distance": {},
       "font": {
         "name": "Dialog",
         "style": 0,
@@ -43,7 +44,7 @@ This page describes the JSON template of the `speedText` indicator for editing `
 
 ### Speed
 
-Chooses the speed sensor. Leave it empty in a template: the sensor is picked automatically when the indicator is added to a project.
+Selects the speed sensor. Leave it empty in a template: the sensor is picked automatically when the indicator is added to a project.
 
 ```json
 {
@@ -53,8 +54,23 @@ Chooses the speed sensor. Leave it empty in a template: the sensor is picked aut
 
 | Field | Values | What it does |
 |---|---|---|
-| `sourceId` | `{"value": number}` | The source identifier in the project. Not specified in a template. |
-| `sensorId` | `{"value": number}` | The sensor identifier in the source. Not specified in a template. |
+| `sourceId` | `{"value": number}` | Identifier of the source in the project. Not specified in a template. |
+| `sensorId` | `{"value": number}` | Identifier of the sensor in the source. Not specified in a template. |
+
+### Distance
+
+The fallback distance sensor ("Distance"): the speed is taken from it if no speed sensor is selected. Leave it empty in a template: the sensor is picked automatically when the indicator is added to a project.
+
+```json
+{
+  "Distance": {}
+}
+```
+
+| Field | Values | What it does |
+|---|---|---|
+| `sourceId` | `{"value": number}` | Identifier of the source in the project. Not specified in a template. |
+| `sensorId` | `{"value": number}` | Identifier of the sensor in the source. Not specified in a template. |
 
 ### font
 
@@ -73,13 +89,13 @@ The font and color of the text.
 
 | Field | Values | What it does |
 |---|---|---|
-| `name` | a string | The font name. |
-| `style` | `0`, `1`, `2` | The style: `0` plain, `1` bold, `2` italic. |
-| `size` | `1..999` | The font size. |
+| `name` | string | Font name. |
+| `style` | `0`, `1`, `2` | Style: `0` plain, `1` bold, `2` italic. |
+| `size` | `1..999` | Font size. |
 | `color.r` | `0..255` | Red channel. |
 | `color.g` | `0..255` | Green channel. |
 | `color.b` | `0..255` | Blue channel. |
-| `color.a` | `0..255` | Transparency: `0` fully transparent, `255` opaque. |
+| `color.a` | `0..255` | Opacity: `0` fully transparent, `255` opaque. |
 
 ### textAlign
 
@@ -95,23 +111,23 @@ The position of the text inside the layer.
 
 | Field | Values | What it does |
 |---|---|---|
-| `value` | `0..8` | The index of the text position. |
+| `value` | `0..8` | Index of the text position. |
 
 | `value` | Position |
 |---|---|
 | `0` | top left |
 | `1` | top center |
 | `2` | top right |
-| `3` | center left |
-| `4` | centered (default) |
-| `5` | center right |
+| `3` | middle left |
+| `4` | center (default) |
+| `5` | middle right |
 | `6` | bottom left |
 | `7` | bottom center |
 | `8` | bottom right |
 
 ### measurement
 
-The system of measurement, the unit label format and the speed unit ("Units").
+The measurement system, the format of the unit caption and the speed unit ("Units").
 
 ```json
 {
@@ -125,9 +141,9 @@ The system of measurement, the unit label format and the speed unit ("Units").
 
 | Field | Values | What it does |
 |---|---|---|
-| `system.value` | `0..4` | The system of measurement. |
-| `format.value` | `0..3` | The unit label format. |
-| `speed.value` | `KMH`, `MPS`, `MPH`, `KNOTS`, `FPS` | The speed unit. |
+| `system.value` | `0..4` | Measurement system. |
+| `format.value` | `0..3` | Format of the unit caption. |
+| `speed.value` | `KMH`, `MPS`, `MPH`, `KNOTS`, `FPS` | Speed unit. |
 
 | `system.value` | System |
 |---|---|
@@ -137,7 +153,7 @@ The system of measurement, the unit label format and the speed unit ("Units").
 | `3` | Nautical |
 | `4` | Mixed |
 
-| `format.value` | Label format |
+| `format.value` | Caption format |
 |---|---|
 | `0` | Full |
 | `1` | Normal |
@@ -152,11 +168,11 @@ The system of measurement, the unit label format and the speed unit ("Units").
 | `KNOTS` | knots |
 | `FPS` | feet per second |
 
-The allowed units depend on the system: metric is `KMH`, `MPS`; imperial is `MPH`, `FPS`; nautical is `KNOTS`, `MPS`; mixed is any of the five. With system `0`, the `speed` field is not used: the unit is taken from the application's global settings. If you set `speed` together with system `1`–`3`, choose a unit from that system's list; if the unit is not in the list, the system switches to "Mixed".
+The allowed units depend on the system: metric allows `KMH`, `MPS`; imperial allows `MPH`, `FPS`; nautical allows `KNOTS`, `MPS`; mixed allows any of the five. With system `0` the `speed` field is not used: the unit is taken from the general application settings. If you set `speed` together with system `1`-`3`, pick a unit from the list of that system; if the unit is not from the list, the system switches to "Mixed".
 
 ### textTemplate
 
-A string that is assembled from the current speed.
+A string that is built from the current speed.
 
 ```json
 {
@@ -172,14 +188,16 @@ A string that is assembled from the current speed.
 
 | Field | Values | What it does |
 |---|---|---|
-| `template` | a string | The resulting text with variables in curly braces. |
-| `vars` | an object | The variable formats. |
+| `template` | string | The resulting text with variables in curly braces. |
+| `vars` | object | Formats of the variables. |
 
 #### Template variables
 
 | Variable | Default format | What it shows |
 |---|---|---|
 | `{currNum}` | `%.1f` | The current speed, already converted to the selected unit. |
-| `{currUnit}` | `%s` | The speed unit label for `{currNum}`. |
+| `{currUnit}` | `%s` | The caption of the speed unit for `{currNum}`. |
+
+For `{currNum}`, the format is applied to a floating-point number: `%.1f`, `%.0f`, `%.2f`, etc. are allowed. The `%d` format does not work: the variable will be replaced with an empty string. For `{currUnit}`, use `%s`.
 
 The "Compact" skin replaces `template` with `{currNum}{currUnit}`; the formats do not change.

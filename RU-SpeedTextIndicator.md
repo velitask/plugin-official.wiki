@@ -14,8 +14,11 @@ import com.velitask.sdk.Indicator;
 import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
 import com.velitask.sdk.IndicatorSkinTransfer;
+import com.velitask.sdk.data.DistanceSensorAtom;
+import com.velitask.sdk.data.SensorGap;
 import com.velitask.sdk.data.SpeedSensorAtom;
 import com.velitask.sdk.properties.DisplayConfig;
+import com.velitask.sdk.properties.DistanceSensorProperty;
 import com.velitask.sdk.properties.FontColorProperty;
 import com.velitask.sdk.properties.IProperty;
 import com.velitask.sdk.properties.PropertyGroup;
@@ -43,6 +46,9 @@ public class SpeedTextIndicator extends Indicator {
 
     /* Сенсор скорости (JSON-ключ "Speed"). */
     private final SpeedAtomProperty mSpeed = new SpeedAtomProperty();
+
+    /* Запасной сенсор дистанции (JSON-ключ "Distance"): скорость берётся из него, если сенсор скорости не выбран. */
+    private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
 
     /* Шрифт и цвет (JSON-ключ "font"), размер 48, цвет белый. */
     private final FontColorProperty mText = new FontColorProperty();
@@ -90,6 +96,7 @@ public class SpeedTextIndicator extends Indicator {
     public IProperty[] defineProperties() {
         return new IProperty[]{
             mSpeed,
+            mDistance,
             mText,
             mTextAlign,
             mUnits,
@@ -120,14 +127,33 @@ public class SpeedTextIndicator extends Indicator {
         SpeedTextContext ctx = (SpeedTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атом на время кадра. Нет данных - кадр не рисуется. */
-        SpeedSensorAtom atom = ctx.speed.queryAtom();
-        if (atom == null) {
-            return;
+        /*
+         * Скорость в 1/1000 км/ч. Если сенсор скорости выбран - берётся из него, иначе из сенсора дистанции.
+         * Внутри паузы записи (атома нет, но есть пауза) показывается 0, вне записи кадр не рисуется.
+         */
+        int speedRaw = 0;
+        if (ctx.speed.getSensor() != null) {
+            SpeedSensorAtom atom = ctx.speed.queryAtom();
+            if (atom == null) {
+                SensorGap<SpeedSensorAtom> gap = ctx.speed.queryGap();
+                if (gap == null) {
+                    return;
+                }
+            } else {
+                /* Скорость, линейно интерполированная на время кадра внутри окна атома. */
+                speedRaw = atom.calcSpeed(ctx.speed.rawTime);
+            }
+        } else {
+            DistanceSensorAtom atom = ctx.distance.queryAtom();
+            if (atom == null) {
+                SensorGap<DistanceSensorAtom> gap = ctx.distance.queryGap();
+                if (gap == null) {
+                    return;
+                }
+            } else {
+                speedRaw = atom.calcSpeed(ctx.distance.rawTime);
+            }
         }
-
-        /* Скорость, линейно интерполированная на время кадра внутри окна атома. */
-        int speedRaw = atom.calcSpeed(ctx.speed.rawTime);
         /* Число и подпись единицы по настройкам measurement. */
         UnitValue curr = ctx.units.speedParts(speedRaw * 1000);
 
@@ -177,6 +203,7 @@ public class SpeedTextIndicator extends Indicator {
     public class SpeedTextContext extends IndicatorContext {
 
         public final SpeedAtomProperty.SensorContext speed;
+        public final DistanceSensorProperty.SensorContext distance;
         public final FontColorProperty.FontColorContext text;
         public final TextAlignProperty.TextAlignContext textAlign;
         public final MeasurementProperty.Context units;
@@ -186,6 +213,7 @@ public class SpeedTextIndicator extends Indicator {
         public SpeedTextContext(FrameContext frame) {
             super(frame);
             speed = mSpeed.createContext(frame);
+            distance = mDistance.createContext(frame);
             text = mText.createContext(frame);
             textAlign = mTextAlign.createContext(frame);
             units = mUnits.createContext(frame);
@@ -203,14 +231,15 @@ public class SpeedTextIndicator extends Indicator {
 
 ## Назначение
 
-`SpeedTextIndicator` выводит текущую скорость текстом. Данные берутся из отдельного сенсора скорости, единицы измерения выбираются свойством `measurement`, вид строки задаётся шаблоном.
+`SpeedTextIndicator` выводит текущую скорость текстом. Данные берутся из отдельного сенсора скорости, а если он не выбран — из скорости сенсора дистанции (запасной датчик `Distance`). Единицы измерения выбираются свойством `measurement`, вид строки задаётся шаблоном.
 
 ## Как работает
 
-**Данные.** `SpeedAtomProperty` (JSON-ключ `Speed`) даёт `ctx.speed`. В `render` вызывается `ctx.speed.queryAtom()`; если для кадра атома нет, слой не рисуется. Скорость вычисляется как `atom.calcSpeed(ctx.speed.rawTime)` — линейная интерполяция внутри окна атома на сырое время кадра. Результат, умноженный на 1000 (перевод из 1/1000 км/ч в мм/ч), передаётся в `ctx.units.speedParts(...)`, который возвращает пару «число, подпись единицы» (`UnitValue`).
+**Данные.** `SpeedAtomProperty` (JSON-ключ `Speed`) даёт `ctx.speed`, `DistanceSensorProperty` (JSON-ключ `Distance`, в интерфейсе «Дистанция») — `ctx.distance`. Источник выбирается в `render`: если у `ctx.speed` есть сенсор (`getSensor() != null`), берётся атом `ctx.speed.queryAtom()`, иначе — атом `ctx.distance.queryAtom()` сенсора дистанции. Если атома нет, проверяется пауза записи (`queryGap()`): внутри паузы скорость равна 0 и текст рисуется, а если паузы нет (вне записи) — слой не рисуется. Скорость вычисляется как `atom.calcSpeed(rawTime)` — линейная интерполяция внутри окна атома на сырое время кадра. Результат, умноженный на 1000 (перевод из 1/1000 км/ч в мм/ч), передаётся в `ctx.units.speedParts(...)`, который возвращает пару «число, подпись единицы» (`UnitValue`).
 
-**Настройки.** Пять свойств в порядке `Speed`, `font`, `textAlign`, `measurement`, `textTemplate`.
+**Настройки.** Шесть свойств в порядке `Speed`, `Distance`, `font`, `textAlign`, `measurement`, `textTemplate`.
 
+- `Distance` — `DistanceSensorProperty`: запасной сенсор, из которого берётся скорость, пока сенсор `Speed` не выбран.
 - `font` — `FontColorProperty`, размер 48, белый цвет.
 - `textAlign` — `TextAlignProperty`, по умолчанию `CENTER`.
 - `measurement` — `MeasurementProperty(UnitKind.SPEED)`: система измерений, формат единицы и единица скорости (км/ч, м/с, ми/ч, узлы, фт/с).
@@ -224,8 +253,9 @@ public class SpeedTextIndicator extends Indicator {
 
 ## Особенности и ограничения
 
-- Нет данных на кадре — слой пустой.
+- Вне записи слой пустой; внутри паузы записи (остановка, автопауза прибора) показывается нулевая скорость, а не последнее значение до паузы.
+- Сенсор дистанции используется только при пустом `Speed`: если выбраны оба, скорость берётся из `Speed`, а `Distance` игнорируется.
 - Датчик скорости хранит `speed` в 1/1000 км/ч (метрах в час), а конвертер единиц `speedParts(...)` принимает миллиметры в час, поэтому значение перед передачей умножается на 1000.
 - При системе измерений «Из глобальных настроек» единица скорости берётся из общих настроек приложения.
 - Значения шаблона форматируются через `String.format`; при ошибке формата переменная заменяется пустой строкой.
-- Имена свойств (`Speed`, `font`, `textAlign`, `measurement`, `textTemplate`) входят в сохранённый формат: переименование ломает загрузку проектов.
+- Имена свойств (`Speed`, `Distance`, `font`, `textAlign`, `measurement`, `textTemplate`) входят в сохранённый формат: переименование ломает загрузку проектов.

@@ -1,8 +1,8 @@
 # PowerTextIndicator
 
-[Up](Code) | [Previous](HeartTextIndicator) | [Next](LapTextIndicator) | [Русский](RU-PowerTextIndicator)
+[Up](Code) | [Previous](HeartTextIndicator) | [Next](BalanceTextIndicator) | [Русский](RU-PowerTextIndicator)
 
-## Full source with brief notes
+## Full source with short explanations
 
 Below is the full source of the class in documentation form. The comments inside the block explain the purpose of the parts of the class, but they are not kept in the working file [PowerTextIndicator.java](https://github.com/velitask/plugin-official/blob/main/src/main/java/com/velitask/plugin/official/PowerTextIndicator.java): the production code stays clean, and the explanations live in the wiki.
 
@@ -29,22 +29,22 @@ import org.abricos.core.state.maket.HorizontalAlign;
 import org.abricos.core.state.maket.Maket;
 import org.abricos.core.state.maket.VerticalAlign;
 
-/* Text with the rider's current power from the power sensor. */
+/* Text with the current power of the rider from the power sensor. */
 public class PowerTextIndicator extends Indicator {
 
-    /* Stable indicator name: part of the layer identifier in a project, must not be changed. */
+    /* Stable indicator name: it is part of the layer identifier in the project, it must not be changed. */
     public static final String NAME = "powerText";
 
-    /* Prefix of this indicator's localization keys. */
+    /* Prefix of the localization keys of this indicator. */
     private static final String KEY = _KEY + "." + NAME;
 
     /* Data source: the power sensor (JSON key CyclingPower). */
     private final CyclingPowerAtomProperty mPower = new CyclingPowerAtomProperty();
 
-    /* Text font and color. */
+    /* Font and color of the text. */
     private final FontColorProperty mText = new FontColorProperty();
 
-    /* Text position inside the layer (nine options, centered by default). */
+    /* Position of the text inside the layer (nine options, centered by default). */
     private final TextAlignProperty mTextAlign = new TextAlignProperty();
 
     /* Template of the resulting string with variables in curly braces. */
@@ -55,7 +55,7 @@ public class PowerTextIndicator extends Indicator {
         return NAME;
     }
 
-    /* The title, description, and tags come from the plugin localization. */
+    /* The title, the description and the tags are taken from the plugin localization. */
     @Override
     public String getTitle() {
         return localized(KEY + ".title");
@@ -71,7 +71,7 @@ public class PowerTextIndicator extends Indicator {
         return localized(KEY + ".tags");
     }
 
-    /* Default maket: top right, margins 100 from the top and right, size 320×120. */
+    /* Default maket: top right, margins 100 at the top and on the right, size 320×120. */
     @Override
     public void defineMaket(Maket maket) {
         maket.setVertical(VerticalAlign.TOP);
@@ -80,7 +80,7 @@ public class PowerTextIndicator extends Indicator {
         maket.setLayerSize(320d, 120d);
     }
 
-    /* The order of properties defines the order of settings and the order of keys in JSON. */
+    /* The order of properties determines the order of settings and the order of keys in JSON. */
     @Override
     public IProperty[] defineProperties() {
         return new IProperty[]{
@@ -91,13 +91,13 @@ public class PowerTextIndicator extends Indicator {
         };
     }
 
-    /* Text alignment is shown in the "Appearance" group. */
+    /* The text alignment is shown in the "Appearance" group. */
     @Override
     public void configureDisplay(DisplayConfig config) {
         config.set(mTextAlign, PropertyGroup.APPEARANCE);
     }
 
-    /* The only skin, "compact", changes only the text template. */
+    /* The only skin "compact" changes only the text template. */
     @Override
     public IndicatorSkin[] defineSkins() {
         return new IndicatorSkin[]{
@@ -107,13 +107,13 @@ public class PowerTextIndicator extends Indicator {
         };
     }
 
-    /* Draws one frame: reads the sensor data, builds the string from the template, and outputs it. */
+    /* Draws one frame: reads the sensor data, builds the string by the template and outputs it. */
     @Override
     public void render(IndicatorContext indicatorContext) {
         PowerTextContext ctx = (PowerTextContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Sensor sample for the current frame time; if there is no data, the frame stays empty. */
+        /* The sensor sample for the current frame time; if there is no data, the frame stays empty. */
         CyclingPowerSensorAtom atom = ctx.power.queryAtom();
         if (atom == null) {
             return;
@@ -121,16 +121,16 @@ public class PowerTextIndicator extends Indicator {
 
         /* Power in watts, refined between neighboring samples (an integer). */
         int power = atom.calcPower(ctx.power.rawTime);
-        /* The unit label depends on the plugin language. */
+        /* The unit caption depends on the plugin language. */
         String unit = localized(KEY + ".unit");
-        /* Argument order: currNum, currUnit. */
+        /* The order of arguments: currNum, currUnit. */
         String text = ctx.template.makeText(power, unit);
 
-        /* Text anti-aliasing. */
+        /* Text antialiasing. */
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
 
-        /* The font size scales together with the layer. */
+        /* The font size is scaled together with the layer. */
         Font font = ctx.text.toFont(ctx.scale);
         g.setFont(font);
         g.setColor(ctx.text.color.value);
@@ -139,20 +139,20 @@ public class PowerTextIndicator extends Indicator {
         ctx.textAlign.drawText(g, text, ctx.width, ctx.height);
     }
 
-    /* This indicator's text template: default value, list of variables, and skin. */
+    /* The text template of this indicator: the default value, the list of variables and the skin. */
     static class PowerTextTemplateProperty extends TextTemplateProperty {
 
         private static final String KEY_PROPERTY = KEY + "." + NAME;
         private static final String KEY_PROPERTY_TEMPLATE = KEY_PROPERTY + ".template";
         private static final String KEY_PROPERTY_VAR = KEY_PROPERTY + ".var";
 
-        /* The default template comes from the localization. */
+        /* The default template is taken from the localization. */
         @Override
         protected String defineTemplate() {
             return localized(KEY_PROPERTY_TEMPLATE + ".default");
         }
 
-        /* Template variables: name, default format, and description. The order must match the order of the makeText(...) arguments. */
+        /* Template variables: the name, the default format and the explanation. The order must match the order of the makeText(...) arguments. */
         @Override
         protected Var[] defineVars() {
             return new Var[]{
@@ -167,7 +167,7 @@ public class PowerTextIndicator extends Indicator {
         }
     }
 
-    /* Values of all properties, fixed for one frame. */
+    /* The values of all properties fixed for one frame. */
     public class PowerTextContext extends IndicatorContext {
 
         public final CyclingPowerAtomProperty.SensorContext power;
@@ -194,19 +194,19 @@ public class PowerTextIndicator extends Indicator {
 
 ## Purpose
 
-`PowerTextIndicator` shows the rider's current power in watts. The data comes from the power sensor (`SensorType.CYCLING_POWER`) of the selected source. The unit label (`W` / "Вт" in Russian) is defined by the plugin language and is not configurable.
+`PowerTextIndicator` shows the current power of the rider in watts. The data is taken from the power sensor (`SensorType.CYCLING_POWER`) of the selected source. The unit caption ("Вт" / `W`) is determined by the language of the plugin and is not configurable.
 
 ## How it works
 
-**Data.** `CyclingPowerAtomProperty` creates `ctx.power`. `queryAtom()` gives the `CyclingPowerSensorAtom` for the frame time; `atom.calcPower(ctx.power.rawTime)` returns an integer power, linearly refined between the current and the next sample. If there is no sample, `render` draws nothing.
+**Data.** `CyclingPowerAtomProperty` creates `ctx.power`. `queryAtom()` gives a `CyclingPowerSensorAtom` for the frame time; `atom.calcPower(ctx.power.rawTime)` returns the integer power, linearly refined between the current and the next sample. If there is no sample, `render` draws nothing.
 
-**Settings.** Four properties: `CyclingPowerAtomProperty` (the sensor, JSON key `CyclingPower`), `FontColorProperty`, `TextAlignProperty` (`CENTER` by default), and the internal `PowerTextTemplateProperty`. There is no units property. The `compact` skin sets the template `{currNum}{currUnit}`.
+**Settings.** Four properties: `CyclingPowerAtomProperty` (the sensor, JSON key `CyclingPower`), `FontColorProperty`, `TextAlignProperty` (`CENTER` by default) and the internal `PowerTextTemplateProperty`. There is no units property. The `compact` skin sets the template `{currNum}{currUnit}`.
 
-**Drawing.** The unit label is read from the localization (`KEY + ".unit"`), the string is built with `ctx.template.makeText(power, unit)`, then anti-aliasing, the font (the size is multiplied by `ctx.scale`), and the color are set, and `ctx.textAlign.drawText(...)` outputs the text.
+**Drawing.** The unit caption is read from the localization (`KEY + ".unit"`), the string is built through `ctx.template.makeText(power, unit)`, then antialiasing, the font (the size is multiplied by `ctx.scale`) and the color are set, and `ctx.textAlign.drawText(...)` outputs the text.
 
-## Notes and limitations
+## Features and limitations
 
-- If there is no sensor data, the layer is empty.
-- The Java field name of the sensor property is `mPower`, while the JSON key is `CyclingPower` (the name comes from the SDK property).
-- The `%d` format is meant for an integer: floating-point formats for `{currNum}` produce an empty substitution.
+- No sensor data: the layer is empty.
+- The name of the Java field of the sensor property is `mPower`, and the JSON key is `CyclingPower` (the name is taken from the SDK property).
+- The `%d` format is meant for an integer: floating-point formats for `{currNum}` give an empty substitution.
 - The number of variables in `defineVars()` (two) must match the number of `makeText(...)` arguments.

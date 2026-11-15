@@ -4,7 +4,7 @@
 
 ## What it does
 
-Shows the direction of movement by GPS bearing as a round compass rose: the needle turns as you move. If there is no GPS data, the needle points north.
+Shows the direction of movement from the GPS bearing on a round compass rose: the needle turns along the direction of travel. If there is no GPS data, the needle points north.
 
 ## When to use it
 
@@ -15,9 +15,9 @@ Shows the direction of movement by GPS bearing as a round compass rose: the need
 
 | Setting | What it does |
 |---|---|
-| Geo | Selects the GPS sensor used to determine the direction. |
+| Geo | Chooses the GPS sensor the direction is determined from. |
 | Body color | Changes the fill of the body. |
-| Ring color | Changes the ring and the tick marks. |
+| Ring color | Changes the ring and the ticks. |
 | North needle | Changes the north part of the needle. |
 | South needle | Changes the south part of the needle. |
 
@@ -26,4 +26,5 @@ Ready-made looks: the "Dark" and "Brass" skins change all four colors at once.
 ## Tips
 
 - The direction is calculated from movement, not from the magnetic field.
-- The compass is always round and fits the smaller side of the layer.
+- The compass is always round and fits into the smaller side of the layer.
+- Outside the recording and during a recording pause the compass is not drawn: the needle pointing north is no longer shown.

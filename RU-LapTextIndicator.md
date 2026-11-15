@@ -1,6 +1,6 @@
 # LapTextIndicator
 
-[Вверх](RU-Code) | [Предыдущий](RU-PowerTextIndicator) | [Следующий](RU-SpeedTextIndicator) | [English](LapTextIndicator)
+[Вверх](RU-Code) | [Предыдущий](RU-PedalDynamicsTextIndicator) | [Следующий](RU-SpeedTextIndicator) | [English](LapTextIndicator)
 
 ## Полный исходник с краткими пояснениями
 

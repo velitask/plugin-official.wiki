@@ -15,7 +15,6 @@ import com.velitask.sdk.IndicatorContext;
 import com.velitask.sdk.IndicatorSkin;
 import com.velitask.sdk.data.DistanceSensorAtom;
 import com.velitask.sdk.data.SlopeSensorAtom;
-import com.velitask.sdk.db.SensorDataManager;
 import com.velitask.sdk.properties.ColorProperty;
 import com.velitask.sdk.properties.DisplayConfig;
 import com.velitask.sdk.properties.DistanceSensorProperty;
@@ -46,16 +45,6 @@ public class SlopeSpeedIndicator extends Indicator {
 
     /* Датчик дистанции (JSON "Distance"): из него берётся скорость. */
     private final DistanceSensorProperty mDistance = new DistanceSensorProperty();
-
-    {
-        /* Менеджер "slope": атомы уклона из таблицы sensors_slope_data по времени. */
-        mSlope.addManager(
-                new SensorDataManager.Builder<>("slope", mSlope.getAtomClass())
-                        .table(SlopeAtomProperty.TABLE_NAME)
-                        .byTime()
-                        .build()
-        );
-    }
 
     /* Шрифт обеих строк (JSON "Font"), без цвета: цвета заданы отдельно. */
     private final FontProperty mFont = new FontProperty() {
@@ -193,12 +182,14 @@ public class SlopeSpeedIndicator extends Indicator {
         SlopeSpeedContext ctx = (SlopeSpeedContext) indicatorContext;
         Graphics2D g = ctx.graphics;
 
-        /* Атомы уклона и дистанции на текущий момент; каждый может отсутствовать. */
-        SlopeSensorAtom slope = ctx.slope.queryAtom("slope", ctx.slope.rawTime);
+        /* Уклон - на время кадра или последний до паузы; дистанция - только на время кадра. */
+        SlopeSensorAtom slope = ctx.slope.queryAtomOrBefore();
         DistanceSensorAtom dist = ctx.distance.queryAtom();
+        /* Кадр внутри паузы дистанции: скорость показывается как 0. */
+        boolean distanceGap = dist == null && ctx.distance.queryGap() != null;
 
         /* Нет ни того, ни другого - ничего не рисуем. */
-        if (slope == null && dist == null) {
+        if (slope == null && dist == null && !distanceGap) {
             return;
         }
 
@@ -241,9 +232,9 @@ public class SlopeSpeedIndicator extends Indicator {
         }
 
         /* Нижняя строка: скорость. */
-        if (dist != null) {
-            /* Скорость атома хранится в 1/1000 км/ч; деление на тысячу даёт км/ч. */
-            double speedKmH = dist.speed / 1000.0;
+        if (dist != null || distanceGap) {
+            /* Скорость атома хранится в 1/1000 км/ч; деление на тысячу даёт км/ч. В паузе - 0. */
+            double speedKmH = dist == null ? 0 : dist.speed / 1000.0;
             String text = String.format(localized(KEY + ".speedText.format"), speedKmH);
 
             g.setColor(ctx.speedColor.value);
@@ -298,8 +289,8 @@ public class SlopeSpeedIndicator extends Indicator {
 ### Данные
 
 - Два датчика: `SlopeAtomProperty` (JSON-ключ `Slope`, «Уклон») и `DistanceSensorProperty` (JSON-ключ `Distance`, «Дистанция»). Оба запрашиваются на время кадра и могут быть пустыми независимо друг от друга.
-- Уклон: `ctx.slope.queryAtom("slope", ctx.slope.rawTime)`. Менеджер `slope` выбирает атом по времени (`byTime`) из таблицы `sensors_slope_data`.
-- Скорость: `ctx.distance.queryAtom()`; поле `speed` хранится в 1/1000 км/ч, поэтому км/ч получается делением на 1000.
+- Уклон: `ctx.slope.queryAtomOrBefore()` — атом уклона на время кадра, а в паузе записи последний атом до паузы (строка уклона не пропадает). Собственный менеджер данных индикатор больше не регистрирует.
+- Скорость: `ctx.distance.queryAtom()`; поле `speed` хранится в 1/1000 км/ч, поэтому км/ч получается делением на 1000. Если атома нет, но кадр попадает в паузу дистанции (`ctx.distance.queryGap() != null`), строка скорости остаётся и показывает `0,0 км/ч`; вне записи (ни атома, ни паузы) строки скорости нет.
 - Процент уклона берётся у атома: `slope.getElevationPercent()` — отношение приращения высоты к приращению дистанции в окне атома, умноженное на 100; при нулевом приращении — 0. Группы уклона (`slope_groups`) индикатор не использует.
 
 ### Настройки
@@ -321,14 +312,15 @@ public class SlopeSpeedIndicator extends Indicator {
 
 ### Рисование
 
-1. Нет ни атома уклона, ни атома дистанции — кадр остаётся пустым.
+1. Нет ни атома уклона, ни атома дистанции, и кадр не попадает в паузу дистанции — слой остаётся пустым.
 2. Слой делится на две половины по высоте.
 3. Если атом уклона есть: стрелка `▼` (спуск), `▲` (подъём) или `—` (равнина), процент `%.1f%%`, цвет по типу; текст выводится `textAlign.drawText` в верхней половине.
-4. Если атом дистанции есть: строка скорости цветом `speedColor`; контекст сдвигается на половину высоты вниз, строка выводится в нижней половине, сдвиг возвращается.
+4. Если атом дистанции есть или кадр внутри паузы дистанции (тогда скорость 0): строка скорости цветом `speedColor`; контекст сдвигается на половину высоты вниз, строка выводится в нижней половине, сдвиг возвращается.
 
 ## Особенности и ограничения
 
 - **Не зависит от групп.** Тип и процент берутся из самого атома, а не из `slope_groups`.
+- **Паузы.** Уклон в паузе записи остаётся последним значением до паузы, а скорость в паузе дистанции показывается нулём.
 - **Знак процента.** Для спуска процент отрицателен.
 - **Единицы фиксированы.** Скорость всегда в км/ч, настройки единиц измерения нет.
 - **Одна строка на половину.** Длинный текст при крупном шрифте может выходить за границы своей половины слоя.

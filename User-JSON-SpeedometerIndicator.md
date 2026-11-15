@@ -132,6 +132,8 @@ The template of the number in the center. It builds a string from the current sp
 |---|---|---|
 | `{curr}` | `%.0f` | The current speed in km/h. |
 
+The format is applied to a floating-point number: `%.0f` is a whole number, `%.1f` is one decimal place. The integer format `%d` does not work: the variable will be replaced with an empty string.
+
 ### scaleColor
 
 The color of the tick marks and the scale numbers.

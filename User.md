@@ -17,6 +17,18 @@
 | [Temperature Text](User-TemperatureTextIndicator) | Shows the current temperature in the selected scale. |
 | [Heart Text](User-HeartTextIndicator) | Shows the current heart rate. |
 | [Power Text](User-PowerTextIndicator) | Shows the current power. |
+| [Balance Text](User-BalanceTextIndicator) | Shows the power balance: what share of the power the left leg produces and what share the right leg does, in percent. |
+| [Gears Text](User-GearsTextIndicator) | Shows the current gear: the tooth counts of the front and rear sprockets, their numbers and the gear ratio. |
+| [Device Grade Text](User-GradeTextIndicator) | Shows the grade recorded by the device itself (for example, a bike computer), in percent. |
+| [G-force](User-GForceIndicator) | Shows with a circle where you are being pulled during acceleration, braking and turns: a dot for the current g-force with a trail and the values of the components. |
+| [G-force Text](User-GForceTextIndicator) | Shows the g-force as text: the full value, the longitudinal and lateral components and the peak since the start of the recording, in g or m/s². |
+| [Accelerometer Text](User-AccelerometerTextIndicator) | Shows the camera acceleration along three axes and the total acceleration, in g or m/s². |
+| [Gyroscope Text](User-GyroscopeTextIndicator) | Shows the rotation speed of the camera around three axes and the total rotation speed, in degrees per second. |
+| [Orientation Text](User-OrientationTextIndicator) | Shows the camera position as three angles: roll, pitch and yaw, in degrees. |
+| [Attitude Text](User-AttitudeTextIndicator) | Shows the yaw, pitch and roll of a drone body or gimbal, in degrees. |
+| [Pedal Efficiency Text](User-PedalEfficiencyTextIndicator) | Shows the pedalling efficiency of one leg: the torque effectiveness and the pedal smoothness, in percent. |
+| [Pedal Smoothness Text](User-PedalSmoothnessTextIndicator) | Shows the overall pedal smoothness in percent. |
+| [Pedal Dynamics Text](User-PedalDynamicsTextIndicator) | Shows the pedalling dynamics of one leg: the platform center offset (PCO), the start and end angles of the power phase and the angles of its peak. |
 | [Lap Text](User-LapTextIndicator) | Shows the current lap number and, if you want, the total number of laps and how many are left. |
 | [Speed Text](User-SpeedTextIndicator) | Shows the current speed as text in the selected units. |
 | [Cadence Text](User-CadenceTextIndicator) | Shows the current pedalling cadence. |
